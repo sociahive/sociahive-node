@@ -4,6 +4,15 @@ All notable changes to `@sociahive/sdk` are listed here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-07
+
+### Added
+
+- `approvals` resource: `list` (posts waiting for your approval), `get`, `approve`, `requestChanges` and `undo`. `approve` returns the whole response, because `undo` (a `batch_id`, valid 30 seconds) sits next to `data`. Send `content_hash` from `list` or `get` so a post edited since is refused instead of approved.
+- `comments` resource: `list`, `add` (team or client visibility, replies with `parent_id`), `resolve`, `inbox` and `markSeen`.
+- `notifications` resource: `matrix`, `updateMatrix`, `muteClient` and `unmuteClient`.
+- Generated types for these endpoints (`WaitingApproval`, `ApprovalView`, `PostComment`, `PostCommentThreads`, `CommentsInboxItem`, `NotificationMatrixPatch` and others).
+
 ## [0.3.0] - 2026-11-05
 
 ### Added

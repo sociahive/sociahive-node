@@ -101,6 +101,20 @@ const CASES: Case[] = [
   ['POST /webhooks', (sh) => sh.webhooks.create({ target_url: 'https://n8n.test/hook', events: ['post.published'], integration_type: 'n8n' }), '/webhooks', {}, { target_url: 'https://n8n.test/hook', events: ['post.published'], integration_type: 'n8n' }],
   ['PATCH /webhooks/{id}', (sh) => sh.webhooks.update(ID, { active: false }), `/webhooks/${ID}`, {}, { active: false }],
   ['DELETE /webhooks/{id}', (sh) => sh.webhooks.delete(ID), `/webhooks/${ID}`],
+  ['GET /approvals', (sh) => sh.approvals.list({ scope: 'assigned', limit: 20 }), '/approvals', { scope: 'assigned', limit: '20' }],
+  ['GET /approvals/{postId}', (sh) => sh.approvals.get(ID), `/approvals/${ID}`],
+  ['POST /approvals/{postId}/decision', (sh) => sh.approvals.approve(ID, { content_hash: 'h1' }), `/approvals/${ID}/decision`, {}, { decision: 'approved', content_hash: 'h1' }],
+  ['POST /approvals/{postId}/request-changes', (sh) => sh.approvals.requestChanges(ID, { comment: 'Shorter caption' }), `/approvals/${ID}/request-changes`, {}, { comment: 'Shorter caption' }],
+  ['POST /approvals/undo', (sh) => sh.approvals.undo(ID2), '/approvals/undo', {}, { batch_id: ID2 }],
+  ['GET /comments/{postId}', (sh) => sh.comments.list(ID), `/comments/${ID}`],
+  ['POST /comments/{postId}', (sh) => sh.comments.add(ID, { body: 'Looks good', visibility: 'client' }), `/comments/${ID}`, {}, { body: 'Looks good', visibility: 'client' }],
+  ['POST /comments/{postId}/{commentId}/resolve', (sh) => sh.comments.resolve(ID, ID2), `/comments/${ID}/${ID2}/resolve`],
+  ['GET /comments/inbox', (sh) => sh.comments.inbox({ limit: 10 }), '/comments/inbox', { limit: '10' }],
+  ['POST /comments/inbox/seen', (sh) => sh.comments.markSeen(ID), '/comments/inbox/seen', {}, { post_id: ID }],
+  ['GET /me/notification-matrix', (sh) => sh.notifications.matrix(), '/me/notification-matrix'],
+  ['PATCH /me/notification-matrix', (sh) => sh.notifications.updateMatrix({ badge_scope: 'assigned' }), '/me/notification-matrix', {}, { badge_scope: 'assigned' }],
+  ['POST /me/notification-matrix/mutes', (sh) => sh.notifications.muteClient(ID), '/me/notification-matrix/mutes', {}, { group_id: ID }],
+  ['DELETE /me/notification-matrix/mutes', (sh) => sh.notifications.unmuteClient(ID), '/me/notification-matrix/mutes', { group_id: ID }],
 ]
 
 describe('contract: each resource method sends the spec request', () => {
@@ -310,7 +324,7 @@ describe('coverage', () => {
   it('every program operation in the spec has an SDK method', () => {
     const generated = readFileSync(join(__dirname, '../src/generated.ts'), 'utf8')
     const keys = Array.from(generated.matchAll(/^ {2}"((?:GET|POST|PUT|PATCH|DELETE) \/[^"]*)": \{/gm), (m) => m[1]!)
-    const program = /^(GET|POST|PUT|PATCH|DELETE) \/(media-library|media\/|uploads\/|signatures|posting-slots|find-slot|client-invites|rss-feeds|calendar|webhooks|connected-accounts$|analytics|posts(\/bulk|\/\{id\}(\/(schedule|publish|cancel|duplicate|link-clicks|review-links|plugs))?)?$|flows\/\{id\}\/pending)/
+    const program = /^(GET|POST|PUT|PATCH|DELETE) \/(media-library|media\/|uploads\/|signatures|posting-slots|find-slot|client-invites|rss-feeds|calendar|webhooks|approvals|comments|me\/notification-matrix|connected-accounts$|analytics|posts(\/bulk|\/\{id\}(\/(schedule|publish|cancel|duplicate|link-clicks|review-links|plugs))?)?$|flows\/\{id\}\/pending)/
     const covered = new Set(CASES.map(([key]) => key))
     const missing = keys.filter((k) => program.test(k) && !covered.has(k))
     assert.deepEqual(missing, [])

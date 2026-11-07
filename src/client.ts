@@ -10,10 +10,13 @@ import {
   type Query,
 } from './transport'
 import {
+  approvalsResource,
   calendarResource,
   clientInvitesResource,
+  commentsResource,
   linkClicksResource,
   mediaResource,
+  notificationsResource,
   plugsResource,
   postingSlotsResource,
   reviewLinksResource,
@@ -85,6 +88,9 @@ export class SociaHive {
     this.clientInvites = clientInvitesResource(this.http)
     this.rssFeeds = rssFeedsResource(this.http)
     this.webhooks = webhooksResource(this.http)
+    this.approvals = approvalsResource(this.http)
+    this.comments = commentsResource(this.http)
+    this.notifications = notificationsResource(this.http)
   }
 
   private request<T>(method: string, path: string, body?: unknown, query?: Query): Promise<T> {
@@ -324,4 +330,10 @@ export class SociaHive {
   readonly rssFeeds: ReturnType<typeof rssFeedsResource>
   /** Outbound webhook subscriptions. */
   readonly webhooks: ReturnType<typeof webhooksResource>
+  /** Approval steps: posts waiting for you, approve, request changes, undo. */
+  readonly approvals: ReturnType<typeof approvalsResource>
+  /** Comments on posts and the comments inbox. */
+  readonly comments: ReturnType<typeof commentsResource>
+  /** Which notices reach you where, and muted clients. */
+  readonly notifications: ReturnType<typeof notificationsResource>
 }

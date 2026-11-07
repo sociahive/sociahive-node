@@ -86,6 +86,9 @@ OAuth flows, see the OAuth quickstart in
 | `clientInvites` | `list`, `create`, `revoke` |
 | `rssFeeds` | `list`, `create`, `update`, `pause` |
 | `webhooks` | `list`, `create`, `update`, `delete` |
+| `approvals` | `list`, `get`, `approve`, `requestChanges`, `undo` |
+| `comments` | `list`, `add`, `resolve`, `inbox`, `markSeen` |
+| `notifications` | `matrix`, `updateMatrix`, `muteClient`, `unmuteClient` |
 | `flows` | `list`, `get`, `create`, `update`, `delete`, `activate`, `deactivate`, `addNode`, `updateNode`, `addEdge`, `stats`, `collectedData`, `generate`, `pending`, `publishChanges`, `discardChanges` |
 | `analytics` | `get`, `export`, `contentInsights` |
 

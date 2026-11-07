@@ -182,3 +182,73 @@ export function webhooksResource(t: Transport) {
     },
   }
 }
+
+/**
+ * Approval steps: posts waiting for you, and the decision on the current step.
+ * An approved post goes out at its scheduled time.
+ */
+export function approvalsResource(t: Transport) {
+  return {
+    /** Posts waiting for your approval. Page with `cursor` (`next_cursor` of the previous page). */
+    list: (q: Api.QueryOf<'GET /approvals'> = {}): Promise<Api.DataOf<'GET /approvals'>> =>
+      t.call('GET /approvals', { query: q }),
+    /** A post's approval steps and who decided what. */
+    get: (postId: string): Promise<Api.ApprovalView> => t.call('GET /approvals/{postId}', { path: { postId } }),
+    /**
+     * Approve the current step. Send `content_hash` (from `list` or `get`) so a
+     * post edited since is refused instead of approved. Returns the whole body:
+     * `undo` (a `batch_id`, valid 30 seconds) sits next to `data` when Approve
+     * can be undone.
+     */
+    approve: (
+      postId: string,
+      input: { comment?: string; content_hash?: string; step_index?: number } = {},
+    ): Promise<Api.ResponseOf<'POST /approvals/{postId}/decision'>> =>
+      t.raw('POST /approvals/{postId}/decision', { path: { postId }, body: { decision: 'approved', ...input } }),
+    /** Send the post back with a note. */
+    requestChanges: (
+      postId: string,
+      input: Api.BodyOf<'POST /approvals/{postId}/request-changes'>,
+    ): Promise<Api.ApprovalView> =>
+      t.call('POST /approvals/{postId}/request-changes', { path: { postId }, body: input }),
+    /** Undo an Approve within 30 seconds, with the `batch_id` from its `undo`. */
+    undo: (batchId: string): Promise<Api.DataOf<'POST /approvals/undo'>> =>
+      t.call('POST /approvals/undo', { body: { batch_id: batchId } }),
+  }
+}
+
+/** Comments on a post, for your team or visible to your client. */
+export function commentsResource(t: Transport) {
+  return {
+    /** A post's comment threads. */
+    list: (postId: string): Promise<Api.PostCommentThreads> =>
+      t.call('GET /comments/{postId}', { path: { postId } }),
+    /** Add a comment, or a reply with `parent_id`. `visibility: 'client'` shows it on the client's review page. */
+    add: (postId: string, input: Api.BodyOf<'POST /comments/{postId}'>): Promise<Api.PostComment> =>
+      t.call('POST /comments/{postId}', { path: { postId }, body: input }),
+    /** Mark a thread resolved, by its first comment's id. */
+    resolve: (postId: string, commentId: string): Promise<Api.DataOf<'POST /comments/{postId}/{commentId}/resolve'>> =>
+      t.call('POST /comments/{postId}/{commentId}/resolve', { path: { postId, commentId } }),
+    /** Open threads on posts you own, review or are mentioned in, across your workspaces. */
+    inbox: (q: Api.QueryOf<'GET /comments/inbox'> = {}): Promise<Api.DataOf<'GET /comments/inbox'>> =>
+      t.call('GET /comments/inbox', { query: q }),
+    /** Mark a post's threads, or one thread, seen. */
+    markSeen: (postId: string, threadId?: string): Promise<Api.DataOf<'POST /comments/inbox/seen'>> =>
+      t.call('POST /comments/inbox/seen', { body: { post_id: postId, thread_id: threadId } }),
+  }
+}
+
+/** Which notices reach you on which channel, and muted clients. */
+export function notificationsResource(t: Transport) {
+  return {
+    matrix: (): Promise<Api.DataOf<'GET /me/notification-matrix'>> => t.call('GET /me/notification-matrix'),
+    /** Change some cells; the rest stay as they are. */
+    updateMatrix: (patch: Api.NotificationMatrixPatch): Promise<Api.DataOf<'PATCH /me/notification-matrix'>> =>
+      t.call('PATCH /me/notification-matrix', { body: patch }),
+    /** No notices about one client (an account group) until `until`, or until unmuted. */
+    muteClient: (groupId: string, until?: string): Promise<Api.DataOf<'POST /me/notification-matrix/mutes'>> =>
+      t.call('POST /me/notification-matrix/mutes', { body: { group_id: groupId, until } }),
+    unmuteClient: (groupId: string): Promise<Api.DataOf<'DELETE /me/notification-matrix/mutes'>> =>
+      t.call('DELETE /me/notification-matrix/mutes', { query: { group_id: groupId } }),
+  }
+}

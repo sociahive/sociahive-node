@@ -655,6 +655,100 @@ export type NotificationPreferencesPatch = {
   quiet_hours?: QuietHoursWindow & (Record<string, unknown> | null)
 }
 
+export type NoticeMatrixCells = {
+  in_app: boolean
+  email: boolean
+  push: boolean
+  slack: boolean
+  teams: boolean
+  /** In the daily digest (08:00 in your time zone). Only for waiting_approval, due_soon, missed and the report rows; always false elsewhere. */
+  digest?: boolean
+}
+
+/** Rows are events, columns are channels. */
+export type NoticeMatrix = {
+  waiting_approval: NoticeMatrixCells
+  changes_requested: NoticeMatrixCells
+  approved: NoticeMatrixCells
+  comment: NoticeMatrixCells
+  client_comment: NoticeMatrixCells
+  post_failed: NoticeMatrixCells
+  weekly_digest: NoticeMatrixCells
+  due_soon: NoticeMatrixCells
+  missed: NoticeMatrixCells
+  report_ready: NoticeMatrixCells
+  report_sent: NoticeMatrixCells
+  report_alert: NoticeMatrixCells
+}
+
+export type MutedClient = {
+  /** The client (account group) id. */
+  group_id: string
+  /** The client's name now; absent when the group was deleted. */
+  name?: string
+  /** Muted until then (ISO 8601); absent: until you unmute. */
+  until?: string
+}
+
+export type NotificationMatrixResponse = {
+  data: {
+    matrix: NoticeMatrix
+    recommended: NoticeMatrix
+    /** Whether the plan and flag allow Slack and Teams notices. */
+    chat: boolean
+    connected: {
+      slack: boolean
+      teams: boolean
+    }
+    locked: {
+      event: "waiting_approval" | "changes_requested" | "approved" | "comment" | "client_comment" | "post_failed" | "weekly_digest" | "due_soon" | "missed" | "report_ready" | "report_sent" | "report_alert"
+      channel: "in_app" | "email" | "push" | "slack" | "teams" | "digest"
+      value: boolean
+    }[]
+    /** Let due-soon reminders through quiet hours. Off by default. */
+    due_soon_through_quiet_hours: boolean
+    /** What the app badge counts: `assigned`, posts whose approval step names you (default), or `managed`, everything you can approve as an owner or admin too. Present only while the setting is offered to you. */
+    badge_scope?: "assigned" | "managed"
+    /** The Digest column is offered to you. Absent while it is not. */
+    digest?: boolean
+    /** The rows that have a Digest cell. */
+    digest_events?: Array<"waiting_approval" | "changes_requested" | "approved" | "comment" | "client_comment" | "post_failed" | "weekly_digest" | "due_soon" | "missed" | "report_ready" | "report_sent" | "report_alert">
+    /** Clients you muted. Present only while muting is offered to you. */
+    muted_clients?: MutedClient[]
+    /** The time zone of your daily digest, when one was saved. */
+    timezone?: string
+  }
+}
+
+export type NotificationMatrixPatch = {
+  /** Cells to change. Locked cells are ignored; switching on Slack or Teams while it is not connected is a 409. */
+  cells?: {
+    waiting_approval?: NoticeMatrixCells
+    changes_requested?: NoticeMatrixCells
+    approved?: NoticeMatrixCells
+    comment?: NoticeMatrixCells
+    client_comment?: NoticeMatrixCells
+    post_failed?: NoticeMatrixCells
+    weekly_digest?: NoticeMatrixCells
+    due_soon?: NoticeMatrixCells
+    missed?: NoticeMatrixCells
+    report_ready?: NoticeMatrixCells
+    report_sent?: NoticeMatrixCells
+    report_alert?: NoticeMatrixCells
+  }
+  due_soon_through_quiet_hours?: boolean
+  /** What the app badge counts. 403 while the setting is not offered to you. */
+  badge_scope?: "assigned" | "managed"
+  /** The IANA time zone of your daily digest (it arrives at 08:00 there). 403 while the digest is not offered to you. */
+  timezone?: string
+}
+
+export type MutedClientsResponse = {
+  data: {
+    muted_clients: MutedClient[]
+  }
+}
+
 export type PostAutomationError = {
   /** Human-readable reason. */
   error: string
@@ -1135,6 +1229,207 @@ export type PlatformDestination = {
   /** Stored as `metadata.destination_label`. */
   label: string
   description?: string
+}
+
+export type ApprovalError = {
+  success: false
+  error: string
+  /** See `PushActionErrorCode` for the codes a notification action acts on. */
+  code: string
+}
+
+export type ApprovalApprover = {
+  /** Absent for the client. */
+  user_id?: string
+  /** A team member, or the client through the review link. Known values: `member`, `client`. Treat any other value as unknown, never as an error. */
+  kind: string
+  /** "Former member" for someone who left the team; "Client" for the review link. */
+  name: string
+  /** Their answer on this step. Known values: `waiting`, `approved`, `changes_requested`. Treat any other value as unknown, never as an error. */
+  decision: string
+  decided_at?: string
+  you?: boolean
+}
+
+export type ApprovalStepView = {
+  index: number
+  name: string
+  /** Who approves this step. Known values: `team`, `client`. Treat any other value as unknown, never as an error. */
+  kind: string
+  /** "Any one approves" or "Everyone approves". Client steps are always any. Known values: `any`, `all`. Treat any other value as unknown, never as an error. */
+  rule: string
+  /** The step's state. Known values: `waiting`, `pending`, `approved`, `changes_requested`, `skipped`. Treat any other value as unknown, never as an error. */
+  status: string
+  approvers: ApprovalApprover[]
+  decided_at?: string
+  /** An owner or admin decided this step for its approvers. */
+  override_by?: string
+}
+
+export type ApprovalView = {
+  /** MongoDB ObjectId (24-character hex string) */
+  post_id: string
+  /** The post's approval state. Known values: `none`, `needs_approval`, `changes_requested`, `approved`, `published_without_approval`. Treat any other value as unknown, never as an error. */
+  state: string
+  steps: ApprovalStepView[]
+  current_step: number | null
+  /** Send it back with a decision; a post that changed since is refused. */
+  content_hash?: string
+  can_decide: boolean
+  can_submit: boolean
+  return_step_name?: string
+  changes_requested?: {
+    by: string
+    comment?: string
+    at?: string
+    client: boolean
+  }
+  publishes_without_approval_at?: string
+  time_passed: boolean
+  owner_fallback: boolean
+  client_step_fallback: boolean
+  reconnect?: string[]
+}
+
+export type WaitingApproval = {
+  /** MongoDB ObjectId (24-character hex string) */
+  post_id: string
+  /** The workspace (owner) the post belongs to. */
+  owner_id: string
+  text: string
+  scheduled_at?: string
+  step_name: string
+  step_index: number
+  step_count: number
+  platforms: string[]
+  /** You can approve or request changes on the current step (always true in this list). */
+  can_decide: boolean
+  /** `assigned`: the step names you. `manager`: you decide it as an owner or admin of the workspace. */
+  reason: "assigned" | "manager"
+  /** The client, in words: the account group of the post's first account, else that account's handle. */
+  client?: string
+  /** The account group behind `client` (pass it as `group_id` to list only this client). Absent for a handle. */
+  client_group_id?: string
+  /** The workspace's name, only for a post outside your own workspace. */
+  workspace_name?: string
+  /** The content the current step reviews. Send it back with `step_index` on a decision from the list (`source: inbox`). */
+  content_hash?: string
+  /** The post's first media item, for a preview. */
+  media?: {
+    type: "image" | "video"
+    /** An image, or the video's cover. */
+    url: string
+  }
+}
+
+export type ApprovalUndo = {
+  /** MongoDB ObjectId (24-character hex string) */
+  batch_id: string
+  /** Undo is open until this time (30 seconds). */
+  until: string
+}
+
+export type CommentError = {
+  success: false
+  error: string
+  code: string
+}
+
+export type CommentTarget = {
+  /** One platform's version of the post; absent: the whole post. */
+  platform?: string
+  /** A caption range. Re-anchored by its quote when the caption changes. */
+  range?: {
+    start: number
+    end: number
+    quote: string
+  }
+  /** An image, with an optional point (0 to 1). */
+  image?: {
+    media_index: number
+    x?: number
+    y?: number
+  }
+}
+
+export type PostComment = {
+  /** MongoDB ObjectId (24-character hex string) */
+  id: string
+  parent_id?: string
+  /** Team only, or visible to the client on the review link. Known values: `team`, `client`. Treat any other value as unknown, never as an error. */
+  visibility: string
+  author: {
+    /** A team member, or the client through a review link. Known values: `member`, `client`, `system`. Treat any other value as unknown, never as an error. */
+    kind: string
+    name: string
+    you?: boolean
+    via_review_link?: boolean
+  }
+  /** Empty when deleted. */
+  body: string
+  target?: CommentTarget
+  suggestion?: {
+    from: string
+    to: string
+  }
+  /** A client decision on a review link. Known values: `approved`, `changes_requested`, `comment`. Treat any other value as unknown, never as an error. */
+  review_decision?: string
+  /** The thread state. Known values: `open`, `resolved`, `accepted`, `dismissed`. Treat any other value as unknown, never as an error. */
+  status: string
+  created_at: string
+  edited: boolean
+  deleted: boolean
+  can_edit: boolean
+  can_delete: boolean
+  /** The quoted text is no longer in the caption. */
+  text_changed?: boolean
+}
+
+export type PostCommentThreads = {
+  threads: {
+    root: PostComment
+    replies: PostComment[]
+  }[]
+  /** People who can be mentioned. */
+  members: {
+    id: string
+    name: string
+  }[]
+  /** One-seat plan: label team-only comments "Private note". */
+  single_seat: boolean
+  can_comment: boolean
+  can_accept: boolean
+}
+
+export type CommentsInboxItem = {
+  /** The thread's first comment. */
+  thread_id: string
+  /** MongoDB ObjectId (24-character hex string) */
+  post_id: string
+  /** The workspace owner (whose post). */
+  owner_id: string
+  /** The post's caption, first 60 characters. */
+  post_title: string
+  /** The client in words ("Acme", "@bloom.studio"). */
+  client?: string
+  client_group_id?: string
+  /** Another owner's workspace. */
+  workspace_name?: string
+  /** Why the thread is listed: your post, you were mentioned, or you can decide its approval step. Known values: `owner`, `mentioned`, `reviewer`. Treat any other value as unknown, never as an error. */
+  reason: string
+  /** A client wrote in the thread, or it is visible to the client. */
+  from_client: boolean
+  last_comment: {
+    excerpt: string
+    author_name: string
+    /** Who wrote it. Known values: `member`, `client`, `system`. Treat any other value as unknown, never as an error. */
+    author_kind: string
+    you: boolean
+    created_at: string
+  }
+  comment_count: number
+  /** Someone else commented after you last opened the thread. */
+  unread: boolean
 }
 
 export type BulkPostActionRequest = {
@@ -2069,6 +2364,39 @@ export interface Operations {
     body: NotificationPreferencesPatch
     response: NotificationPreferencesResponse
   }
+  /** Get the notification matrix of the authenticated user */
+  "GET /me/notification-matrix": {
+    path: never
+    query: never
+    body: never
+    response: NotificationMatrixResponse
+  }
+  /** Update the notification matrix of the authenticated user */
+  "PATCH /me/notification-matrix": {
+    path: never
+    query: never
+    body: NotificationMatrixPatch
+    response: NotificationMatrixResponse
+  }
+  /** Mute a client */
+  "POST /me/notification-matrix/mutes": {
+    path: never
+    query: never
+    body: {
+      group_id: string
+      until?: string
+    }
+    response: MutedClientsResponse
+  }
+  /** Unmute a client */
+  "DELETE /me/notification-matrix/mutes": {
+    path: never
+    query: {
+      group_id: string
+    }
+    body: never
+    response: MutedClientsResponse
+  }
   /** Save the account the user picked */
   "PUT /me/selected-account": {
     path: never
@@ -2665,6 +2993,196 @@ export interface Operations {
     response: {
       success: true
       data: PlatformDestinationList
+    }
+  }
+  /** Posts waiting for my approval */
+  "GET /approvals": {
+    path: never
+    query: {
+      limit?: number
+      /** The `next_cursor` of the previous page. */
+      cursor?: string
+      /** Only this client's posts: an account group id (an item's `client_group_id`, or the calendar's `groupId`). */
+      group_id?: string
+      /** `assigned`: only steps that name you. `managed`: those plus the steps you decide as an owner or admin. Without it the list keeps both. Applies while the inbox list is on for you. */
+      scope?: "assigned" | "managed"
+    }
+    body: never
+    response: {
+      success: true
+      data: {
+        items: WaitingApproval[]
+        /** Null when there is no next page. */
+        next_cursor: string | null
+        /** More posts may wait than `items` holds. */
+        truncated: boolean
+      }
+    }
+  }
+  /** A post's approval steps */
+  "GET /approvals/{postId}": {
+    path: {
+      /** MongoDB ObjectId (24-character hex string) */
+      postId: string
+    }
+    query: never
+    body: never
+    response: {
+      success: true
+      data: ApprovalView
+    }
+  }
+  /** Approve, or request changes on, the current step */
+  "POST /approvals/{postId}/decision": {
+    path: {
+      /** MongoDB ObjectId (24-character hex string) */
+      postId: string
+    }
+    query: never
+    body: {
+      decision: "approved" | "changes_requested"
+      comment?: string
+      content_hash?: string
+      /** `push`: a decision from a notification action. Then `content_hash` and `step_index` are required (422 without them), the post must have approval steps (409 `OPEN_APP` otherwise) and its time must not have passed (409 `TOO_LATE`). `inbox`: a decision from a row of the waiting list; `step_index` is required and `content_hash` is sent when the row has one. Approve answers with `undo` either way. */
+      source?: "push" | "inbox"
+      /** The step the notification asked about. Another step or round is 409 `STEP_CHANGED`. */
+      step_index?: number
+    }
+    response: {
+      success: true
+      data: ApprovalView
+      undo?: ApprovalUndo & (Record<string, unknown> | null)
+    }
+  }
+  /** Request changes on the current step */
+  "POST /approvals/{postId}/request-changes": {
+    path: {
+      /** MongoDB ObjectId (24-character hex string) */
+      postId: string
+    }
+    query: never
+    body: {
+      comment: string
+      content_hash?: string
+      /** `push`: a decision from a notification action. Then `content_hash` and `step_index` are required (422 without them), the post must have approval steps (409 `OPEN_APP` otherwise) and its time must not have passed (409 `TOO_LATE`). `inbox`: a decision from a row of the waiting list; `step_index` is required and `content_hash` is sent when the row has one. Approve answers with `undo` either way. */
+      source?: "push" | "inbox"
+      /** The step the notification asked about. Another step or round is 409 `STEP_CHANGED`. */
+      step_index?: number
+    }
+    response: {
+      success: true
+      data: ApprovalView
+      undo?: ApprovalUndo & (Record<string, unknown> | null)
+    }
+  }
+  /** Undo an Approve from a notification or a list row */
+  "POST /approvals/undo": {
+    path: never
+    query: never
+    body: {
+      /** MongoDB ObjectId (24-character hex string) */
+      batch_id: string
+    }
+    response: {
+      success: true
+      data: {
+        restored: number
+        /** Posts that changed since, so they were left as they are. */
+        kept: number
+        /** The post now waiting again, when exactly one was put back: Approve or Request changes can be offered again. */
+        post?: {
+          /** MongoDB ObjectId (24-character hex string) */
+          post_id: string
+          /** Send with the next Approve or Request changes. */
+          content_hash?: string
+          /** The step waiting again. */
+          step_index?: number
+          can_decide: boolean
+          /** The first line of the post, for "Approval undone · <post>". */
+          title?: string
+        }
+      }
+    }
+  }
+  /** A post's comments */
+  "GET /comments/{postId}": {
+    path: {
+      /** MongoDB ObjectId (24-character hex string) */
+      postId: string
+    }
+    query: never
+    body: never
+    response: {
+      success: true
+      data: PostCommentThreads
+    }
+  }
+  /** Add a comment or a reply */
+  "POST /comments/{postId}": {
+    path: {
+      /** MongoDB ObjectId (24-character hex string) */
+      postId: string
+    }
+    query: never
+    body: {
+      body: string
+      visibility?: "team" | "client"
+      /** MongoDB ObjectId (24-character hex string) */
+      parent_id?: string
+      target?: CommentTarget
+      mentions?: string[]
+    }
+    response: {
+      success: true
+      data: PostComment
+    }
+  }
+  /** Resolve a thread */
+  "POST /comments/{postId}/{commentId}/resolve": {
+    path: {
+      /** MongoDB ObjectId (24-character hex string) */
+      postId: string
+      /** MongoDB ObjectId (24-character hex string) */
+      commentId: string
+    }
+    query: never
+    body: never
+    response: {
+      success: true
+      data: PostComment
+    }
+  }
+  /** Comments inbox */
+  "GET /comments/inbox": {
+    path: never
+    query: {
+      limit?: number
+      cursor?: string
+    }
+    body: never
+    response: {
+      success: true
+      data: {
+        items: CommentsInboxItem[]
+        next_cursor: string | null
+      }
+    }
+  }
+  /** Mark a post's comment threads seen */
+  "POST /comments/inbox/seen": {
+    path: never
+    query: never
+    body: {
+      /** MongoDB ObjectId (24-character hex string) */
+      post_id: string
+      /** MongoDB ObjectId (24-character hex string) */
+      thread_id?: string
+    }
+    response: {
+      success: true
+      data: {
+        seen: number
+      }
     }
   }
 }
