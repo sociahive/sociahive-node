@@ -214,6 +214,34 @@ describe('flows', () => {
     assert.deepEqual(await sh.flows.addNode(ID, { type: 'message', data: { text: 'Hi' } }), node)
   })
 
+  it('flows.create returns the flow, not the { flow } answer', async () => {
+    const { sh, calls } = mockClient(() => ({ body: { flow: { _id: ID, name: 'Price DM', status: 'draft' } } }))
+    const out = await sh.flows.create({ name: 'Price DM', account_id: ID2, platform_user_id: '1784' })
+    assert.equal(calls[0]!.method, 'POST')
+    assert.equal(calls[0]!.path, '/flows')
+    assert.equal(out.id, ID)
+    assert.equal(out.name, 'Price DM')
+  })
+
+  it('flows.update, activate and deactivate return the flow, not the { success, flow } answer', async () => {
+    const { sh, calls } = mockClient((seen) => ({
+      body: { success: true, flow: { _id: ID, name: 'Price DM', status: (seen.body as { status?: string }).status ?? 'draft' } },
+    }))
+    const updated = await sh.flows.update(ID, { name: 'Price DM' })
+    const on = await sh.flows.activate(ID)
+    const off = await sh.flows.deactivate(ID)
+    assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), Array(3).fill(`PATCH /flows/${ID}`))
+    assert.deepEqual([updated.id, updated.name], [ID, 'Price DM'])
+    assert.deepEqual([on.id, on.status], [ID, 'published'])
+    assert.deepEqual([off.id, off.status], [ID, 'draft'])
+  })
+
+  it('flows.update returns an answer without `flow` as is', async () => {
+    const flow = { id: ID, name: 'Price DM', status: 'draft' }
+    const { sh } = mockClient(() => ({ body: flow }))
+    assert.deepEqual(await sh.flows.update(ID, { name: 'Price DM' }), flow)
+  })
+
   it('flows.delete returns the answer with the trashed flow', async () => {
     const { sh, calls } = mockClient(() => ({
       body: { success: true, message: 'Flow moved to trash', flow: { _id: ID, name: 'Price DM', status: 'archived' } },

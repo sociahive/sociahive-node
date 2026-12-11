@@ -245,24 +245,29 @@ export class SociaHive {
         path: { id },
         body: opts.expectedRev ? { expectedRev: opts.expectedRev } : {},
       }),
-    create: (input: CreateFlowInput): Promise<Flow> =>
-      this.requestUnwrapped('POST', '/flows', input),
-    update: (
+    // v1 quirk: create answers { flow } and PATCH { success, flow }; return the flow itself.
+    create: async (input: CreateFlowInput): Promise<Flow> =>
+      unwrapKey(await this.request('POST', '/flows', input), 'flow') as Flow,
+    /**
+     * Returns the updated flow. The whole answer, with `warnings` (keyword
+     * conflicts) when there are any, is `sh.http.raw('PATCH /flows/{id}', ...)`.
+     */
+    update: async (
       id: string,
       patch: Partial<Pick<Flow, 'name' | 'description' | 'status'>> & {
         trigger?: Record<string, unknown>
       },
     ): Promise<Flow> =>
-      this.requestUnwrapped('PATCH', `/flows/${encodeURIComponent(id)}`, patch),
+      unwrapKey(await this.request('PATCH', `/flows/${encodeURIComponent(id)}`, patch), 'flow') as Flow,
     /** Moves the flow to trash (status `archived`) and returns `{ success, message, flow }`. */
     delete: async (id: string): Promise<Api.ResponseOf<'DELETE /flows/{id}'>> => {
       const out = await this.http.call('DELETE /flows/{id}', { path: { id } })
       return out?.flow ? { ...out, flow: normalizeId(out.flow) } : out
     },
     activate: (id: string): Promise<Flow> =>
-      this.requestUnwrapped('PATCH', `/flows/${encodeURIComponent(id)}`, { status: 'published' }),
+      this.flows.update(id, { status: 'published' }),
     deactivate: (id: string): Promise<Flow> =>
-      this.requestUnwrapped('PATCH', `/flows/${encodeURIComponent(id)}`, { status: 'draft' }),
+      this.flows.update(id, { status: 'draft' }),
     // v1 quirk: node and edge writes answer { node } / { edge }; return the object itself.
     addNode: async (
       flowId: string,

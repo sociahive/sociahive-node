@@ -14,6 +14,7 @@ All notable changes to `@sociahive/sdk` are listed here. The format follows [Kee
 - `FlowStats` matches what `flows.stats()` returns: `total_triggers`, `total_button_clicks`, `unique_users`, `status_breakdown` and `daily_timeline`. The old fields `completions`, `abandons`, `errors` and `completion_rate` were never returned.
 - `flows.collectedData()` is typed as the page the API returns: `data` is a list of answers, next to `pagination` and `filters`.
 - `flows.addNode()`, `flows.updateNode()` and `flows.addEdge()` return the node or edge, as typed. They returned the API's `{ node }` or `{ edge }` answer, so `result.id` was `undefined`. An answer without `node` or `edge` is returned as is. **Breaking** for code that read `.node` or `.edge` from the result.
+- `flows.create()`, `flows.update()`, `flows.activate()` and `flows.deactivate()` return the flow, as typed. They returned the API's `{ flow }` or `{ success, flow }` answer, so `result.id` was `undefined`. An answer without `flow` is returned as is; the whole `PATCH` answer, with `warnings`, is `sh.http.raw('PATCH /flows/{id}', ...)`. **Breaking** for code that read `.flow` from the result.
 - `flows.delete()` returns the API's answer, `{ success, message, flow }`, with the flow it moved to trash (status `archived`). It returned nothing.
 
 ### Added
