@@ -236,12 +236,63 @@ export type FlowUpdateEnvelope = {
   warnings?: Record<string, unknown>[]
 }
 
+/** POST /flows/{id}/nodes: the step as added. */
 export type FlowNodeEnvelope = {
-  node: Record<string, unknown>
+  node: {
+    /** The step's id: the one `nodeId` and an edge's `source_id` / `target_id` take. GET /flows/{id} lists it on every step in `nodes`. */
+    _id: string
+    /** The `id` you sent, or `node_<time>`. Stored as the step's `temp_id`; no route accepts it. Use `_id`. */
+    id: string
+    type: string
+    position: {
+      x: number
+      y: number
+    }
+    data: Record<string, unknown>
+    created_at: string
+    updated_at: string
+  }
 }
 
+/** PUT /flows/{id}/nodes/{nodeId}: the step as stored after the change. */
+export type FlowNodeUpdated = {
+  node: {
+    /** The step's id: the one `nodeId` and an edge's `source_id` / `target_id` take. GET /flows/{id} lists it on every step in `nodes`. */
+    _id: string
+    type: string
+    name?: string
+    position?: {
+      x: number
+      y: number
+    }
+    data?: Record<string, unknown>
+    /** The `id` the step was created with. Not accepted by any route. */
+    temp_id?: string
+  }
+  updatedAt: string
+}
+
+/** POST /flows/{id}/edges: the edge as added. GET /flows/{id} lists stored edges with `source_id` and `target_id`. */
 export type FlowEdgeEnvelope = {
-  edge: Record<string, unknown>
+  edge: {
+    /** The edge's id, the one DELETE /flows/{id}/edges/{edgeId} takes: the `id` you sent, or `edge_<time>`. */
+    _id: string
+    /** The same as `_id`. */
+    id: string
+    /** The `source_id` you sent. */
+    source: string
+    /** The `target_id` you sent. */
+    target: string
+    data: {
+      label: string
+      condition: Record<string, unknown>
+    }
+  }
+}
+
+export type FlowGraphRemoved = {
+  success: true
+  removedAt?: string
 }
 
 /** Bare (un-enveloped) body returned by GET /flows/{id}/stats. */
@@ -1614,8 +1665,14 @@ export type InboxMessage = {
 
 export type InboxSendError = {
   error: string
-  /** Set on the `Idempotency-Key` answers, e.g. `IN_PROGRESS`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_UNAVAILABLE`. */
+  /** Set on the reply answers `media_url_required` and `platform_not_supported`, and on the `Idempotency-Key` answers, e.g. `IN_PROGRESS`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_UNAVAILABLE`. */
   code?: string
+}
+
+export type InboxSendFailed = {
+  error: string
+  code: "send_failed"
+  data: InboxMessage
 }
 
 export type BulkPostActionRequest = {
@@ -2119,27 +2176,52 @@ export interface Operations {
     }
     query: never
     body: {
+      /** The step type, e.g. `message` or `delay`. */
       type: string
-      data: Record<string, unknown>
-      position?: {
+      /** Where the step sits on the canvas. */
+      position: {
         x: number
         y: number
       }
+      /** The step's content. */
+      data?: Record<string, unknown>
+      /** Defaults to "<Type> Node". A `name` inside `data` wins. */
+      name?: string
+      /** Your own id for the step, stored as `temp_id`. The step gets its own `_id`. */
+      id?: string
     }
     response: FlowNodeEnvelope
   }
-  /** Update a node's data */
+  /** Update a node */
   "PUT /flows/{id}/nodes/{nodeId}": {
     path: {
       /** MongoDB ObjectId (24-character hex string) */
       id: string
+      /** The step's `_id`. The `id` a create answered with (`node_<time>`, or yours) is not accepted. */
       nodeId: string
     }
     query: never
     body: {
-      data: Record<string, unknown>
+      data?: Record<string, unknown>
+      position?: {
+        x: number
+        y: number
+      }
+      name?: string
     }
-    response: FlowNodeEnvelope
+    response: FlowNodeUpdated
+  }
+  /** Delete a node */
+  "DELETE /flows/{id}/nodes/{nodeId}": {
+    path: {
+      /** MongoDB ObjectId (24-character hex string) */
+      id: string
+      /** The step's `_id`. The `id` a create answered with (`node_<time>`, or yours) is not accepted. */
+      nodeId: string
+    }
+    query: never
+    body: never
+    response: FlowGraphRemoved
   }
   /** Add an edge connecting two nodes */
   "POST /flows/{id}/edges": {
@@ -2149,14 +2231,29 @@ export interface Operations {
     }
     query: never
     body: {
-      source: string
-      target: string
-      sourceHandle?: string
-      targetHandle?: string
-      type?: string
-      data?: Record<string, unknown>
+      /** The `_id` of the step the edge leaves. */
+      source_id: string
+      /** The `_id` of the step the edge goes to. Not the same step. */
+      target_id: string
+      label?: string
+      /** Defaults to `{ "type": "default" }`. */
+      condition?: Record<string, unknown>
+      /** Your own id for the edge; it becomes its `_id`. Defaults to `edge_<time>`. */
+      id?: string
     }
     response: FlowEdgeEnvelope
+  }
+  /** Delete an edge */
+  "DELETE /flows/{id}/edges/{edgeId}": {
+    path: {
+      /** MongoDB ObjectId (24-character hex string) */
+      id: string
+      /** The edge's `_id` (from POST /flows/{id}/edges, or `_id` on each edge of GET /flows/{id}). */
+      edgeId: string
+    }
+    query: never
+    body: never
+    response: FlowGraphRemoved
   }
   /** Get execution stats for a flow */
   "GET /flows/{id}/stats": {
@@ -2510,22 +2607,6 @@ export interface Operations {
     body: never
     response: ObjectEnvelope
   }
-  /** List bot fields */
-  "GET /bot-fields": {
-    path: never
-    query: never
-    body: never
-    response: {
-      data: Record<string, unknown>[]
-    }
-  }
-  /** Create a bot field */
-  "POST /bot-fields": {
-    path: never
-    query: never
-    body: Record<string, unknown>
-    response: ObjectEnvelope
-  }
   /** List webhooks */
   "GET /webhooks": {
     path: never
@@ -2624,20 +2705,6 @@ export interface Operations {
         added?: boolean
       }
     }
-  }
-  /** Get auto-message settings (welcome, away, default reply) */
-  "GET /settings/auto-messages": {
-    path: never
-    query: never
-    body: never
-    response: ObjectEnvelope
-  }
-  /** Update auto-message settings */
-  "POST /settings/auto-messages": {
-    path: never
-    query: never
-    body: Record<string, unknown>
-    response: ObjectEnvelope
   }
   /** Register (or refresh) a mobile device for push notifications */
   "POST /devices": {
@@ -3614,7 +3681,7 @@ export interface Operations {
       text: string
       /** Defaults to `text`. With `image`, the picture at `mediaUrl` is sent. */
       type?: "text" | "image"
-      /** HTTPS address of the picture. Used only with `type: image`; without it an image reply cannot be sent and is saved as failed. */
+      /** HTTPS address of the picture. Used only with `type: image`; without it the answer is 400 `media_url_required` and nothing is sent. */
       mediaUrl?: string
     }
     response: {
