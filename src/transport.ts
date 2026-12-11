@@ -141,6 +141,18 @@ export function unwrapData(raw: unknown): unknown {
   return normalizeId(raw)
 }
 
+/**
+ * `{ node: X }` → X for answers that name the one object they carry. A body
+ * without `key` stays whole. Unlike `unwrapData`, the object's own `data` is kept.
+ */
+export function unwrapKey(raw: unknown, key: string): unknown {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const inner = (raw as Record<string, unknown>)[key]
+    if (inner && typeof inner === 'object' && !Array.isArray(inner)) return normalizeId(inner)
+  }
+  return normalizeId(raw)
+}
+
 export function safeParseJson(text: string): unknown {
   try {
     return JSON.parse(text)

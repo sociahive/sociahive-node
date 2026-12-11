@@ -7,6 +7,7 @@
 import {
   Transport,
   normalizeId,
+  unwrapKey,
   type Query,
 } from './transport'
 import {
@@ -253,28 +254,35 @@ export class SociaHive {
       },
     ): Promise<Flow> =>
       this.requestUnwrapped('PATCH', `/flows/${encodeURIComponent(id)}`, patch),
-    delete: (id: string): Promise<void> =>
-      this.request('DELETE', `/flows/${encodeURIComponent(id)}`),
+    /** Moves the flow to trash (status `archived`) and returns `{ success, message, flow }`. */
+    delete: async (id: string): Promise<Api.ResponseOf<'DELETE /flows/{id}'>> => {
+      const out = await this.http.call('DELETE /flows/{id}', { path: { id } })
+      return out?.flow ? { ...out, flow: normalizeId(out.flow) } : out
+    },
     activate: (id: string): Promise<Flow> =>
       this.requestUnwrapped('PATCH', `/flows/${encodeURIComponent(id)}`, { status: 'published' }),
     deactivate: (id: string): Promise<Flow> =>
       this.requestUnwrapped('PATCH', `/flows/${encodeURIComponent(id)}`, { status: 'draft' }),
-    addNode: (
+    // v1 quirk: node and edge writes answer { node } / { edge }; return the object itself.
+    addNode: async (
       flowId: string,
       node: { type: string; data: Record<string, unknown>; position?: { x: number; y: number } },
     ): Promise<FlowNode> =>
-      this.requestUnwrapped('POST', `/flows/${encodeURIComponent(flowId)}/nodes`, node),
-    updateNode: (
+      unwrapKey(await this.request('POST', `/flows/${encodeURIComponent(flowId)}/nodes`, node), 'node') as FlowNode,
+    updateNode: async (
       flowId: string,
       nodeId: string,
       data: Record<string, unknown>,
     ): Promise<FlowNode> =>
-      this.requestUnwrapped(
-        'PUT',
-        `/flows/${encodeURIComponent(flowId)}/nodes/${encodeURIComponent(nodeId)}`,
-        { data },
-      ),
-    addEdge: (flowId: string, edge: AddEdgeInput): Promise<FlowEdge> => {
+      unwrapKey(
+        await this.request(
+          'PUT',
+          `/flows/${encodeURIComponent(flowId)}/nodes/${encodeURIComponent(nodeId)}`,
+          { data },
+        ),
+        'node',
+      ) as FlowNode,
+    addEdge: async (flowId: string, edge: AddEdgeInput): Promise<FlowEdge> => {
       const body = {
         source: edge.source,
         target: edge.target,
@@ -283,7 +291,7 @@ export class SociaHive {
         type: edge.type,
         data: edge.data,
       }
-      return this.requestUnwrapped('POST', `/flows/${encodeURIComponent(flowId)}/edges`, body)
+      return unwrapKey(await this.request('POST', `/flows/${encodeURIComponent(flowId)}/edges`, body), 'edge') as FlowEdge
     },
     stats: (id: string): Promise<FlowStats> =>
       this.requestUnwrapped('GET', `/flows/${encodeURIComponent(id)}/stats`),
