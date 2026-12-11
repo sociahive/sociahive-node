@@ -8,7 +8,13 @@
  * doesn't churn every time an internal response shape changes.
  */
 
-import type { Platform, BulkOperationResult, BulkPostActionRequest, FlowPendingSummary } from './generated'
+import type {
+  Platform,
+  BulkOperationResult,
+  BulkPostActionRequest,
+  FlowPendingSummary,
+  FlowStats as GeneratedFlowStats,
+} from './generated'
 
 /**
  * Platform ids: `KnownPlatform | (string & {})`. The public spec lists only
@@ -20,21 +26,38 @@ export type PostStatus =
   | 'draft' | 'scheduled' | 'publishing' | 'published'
   | 'partially_published' | 'failed' | 'pending_approval'
 
-export type FlowStatus = 'draft' | 'published' | 'archived'
+export type FlowStatus = 'draft' | 'published' | 'paused' | 'archived'
 
 export type ScheduleType = 'immediate' | 'scheduled'
 
 export type MediaType = 'image' | 'video' | 'gif'
 
+/** A connected account as `accounts.list()` returns it. Disconnected accounts are not listed. */
 export interface ConnectedAccount {
   id: string
   platform: Platform
   platform_user_id: string
-  platform_username?: string
+  /** The handle on the platform, without the @. */
+  username?: string
+  name?: string
   display_name?: string
-  is_active: boolean
-  created_at: string
+  profile_picture_url?: string
+  /** Instagram account type: `PERSONAL`, `BUSINESS` or `CREATOR`. */
+  account_type?: string
+  /** `connected`, or a state such as `needs_reauth` or `expired` that needs a reconnect in Connected accounts. */
+  status: string
+  /** Most characters a post on this account may have. */
+  text_limit?: number
+  /** True when the account must be reconnected before posts to it go out. Its automations keep running. */
+  reconnect_to_publish?: boolean
   [key: string]: unknown
+}
+
+/** Result of `accounts.list()`. */
+export interface ConnectedAccountList {
+  data: ConnectedAccount[]
+  /** The account to open on when your app has no choice of its own. Null when there is none. */
+  selected_account_id?: string | null
 }
 
 export interface MediaItem {
@@ -123,6 +146,41 @@ export interface CreateFlowInput {
   platform_user_id: string
   platform?: Platform
   trigger?: { type: string; [key: string]: unknown }
+  /** What the flow should do, in plain language. The steps are built from it in the background; the flow stays a draft. */
+  seed_prompt?: string
+  /** One key per create intent (8 to 128 characters). A repeat with the same key returns the flow the first call created. */
+  idempotency_key?: string
+}
+
+interface GenerateFlowBase {
+  account_id: string
+  platform_user_id: string
+  /** Defaults to `instagram`. */
+  platform?: Platform
+  /** Language the AI writes in, such as `en` or `es`. Defaults to the account owner's language. */
+  locale?: string
+}
+
+/** Body of `flows.generate()`. */
+export type GenerateFlowInput = GenerateFlowBase & (
+  | {
+      /** What the flow should do, in plain language. */
+      prompt: string
+      description?: undefined
+    }
+  | {
+      /** @deprecated Use `prompt`. Sent to the API as `prompt`. */
+      description: string
+      prompt?: undefined
+    }
+)
+
+/** Result of `flows.generate()`: the flow the AI saved as a draft. Read its steps with `flows.get(id)`. */
+export interface GeneratedFlow {
+  id: string
+  name: string
+  /** What the AI said while it built the flow (may be empty). */
+  text: string
 }
 
 export interface FlowNode {
@@ -151,13 +209,8 @@ export interface AddEdgeInput {
   data?: Record<string, unknown>
 }
 
-export interface FlowStats {
-  total_triggers: number
-  completions: number
-  abandons: number
-  errors: number
-  completion_rate: number
-}
+/** Result of `flows.stats()`: triggers, button clicks, people, runs by status and triggers per day. */
+export type FlowStats = GeneratedFlowStats
 
 export interface AnalyticsQuery {
   post_id?: string

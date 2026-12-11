@@ -34,6 +34,22 @@ export class Transport {
 
   /** Raw request: returns the parsed JSON body as-is. */
   async request<T>(method: string, path: string, body?: unknown, query?: Query): Promise<T> {
+    const text = await this.requestText(method, path, body, query)
+    return ((text ? safeParseJson(text) : null) as T) ?? (undefined as T)
+  }
+
+  /**
+   * Raw request that returns the body as text, for answers that are not JSON
+   * (the event stream of POST /flows/generate). A non-2xx answer throws the
+   * same `SociaHiveError` as `request`. `timeoutMs` overrides the client's.
+   */
+  async requestText(
+    method: string,
+    path: string,
+    body?: unknown,
+    query?: Query,
+    opts: { timeoutMs?: number } = {},
+  ): Promise<string> {
     const url = new URL(this.opts.baseUrl + path)
     if (query) {
       for (const [k, v] of Object.entries(query)) {
@@ -42,8 +58,9 @@ export class Transport {
       }
     }
 
+    const timeoutMs = opts.timeoutMs ?? this.opts.timeoutMs
     const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), this.opts.timeoutMs)
+    const timeout = setTimeout(() => controller.abort(), timeoutMs)
 
     try {
       const res = await this.opts.fetch(url.toString(), {
@@ -54,9 +71,9 @@ export class Transport {
       })
 
       const text = await res.text()
-      const json = text ? safeParseJson(text) : null
 
       if (!res.ok) {
+        const json = text ? safeParseJson(text) : null
         const errBody = (json ?? { error: text }) as { error?: unknown; error_description?: string; code?: string }
         const errorText = typeof errBody.error === 'string' ? errBody.error : undefined
         const code = errBody.code ?? errorText
@@ -65,11 +82,11 @@ export class Transport {
         const retryAfter = Number.isFinite(retryHeader) && retryHeader > 0 ? retryHeader : undefined
         throw new SociaHiveError(message, res.status, json ?? text, code, retryAfter)
       }
-      return (json as T) ?? (undefined as T)
+      return text
     } catch (err) {
       if (err instanceof SociaHiveError) throw err
       if (err instanceof Error && err.name === 'AbortError') {
-        throw new SociaHiveError(`Request timed out after ${this.opts.timeoutMs}ms`, 0, null, 'timeout')
+        throw new SociaHiveError(`Request timed out after ${timeoutMs}ms`, 0, null, 'timeout')
       }
       throw new SociaHiveError(err instanceof Error ? err.message : 'Unknown error', 0, null, 'network_error')
     } finally {

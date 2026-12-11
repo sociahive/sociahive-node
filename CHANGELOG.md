@@ -4,6 +4,28 @@ All notable changes to `@sociahive/sdk` are listed here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-11
+
+### Fixed
+
+- `flows.generate()` works. It sent `description`, which the API refuses with HTTP 400, and expected a JSON flow, but the API answers with an event stream. It now sends `prompt`, reads the stream and resolves with the saved flow's `id` and `name`, plus `text` (what the AI said while it built the flow). Read the steps with `flows.get(id)`. It throws a `SociaHiveError` with the stream's `code` when the AI reports an error, and with code `no_flow` when the stream ends without a flow. It waits up to two minutes; pass `{ timeoutMs }` as the second argument to change that. `description` still works as a deprecated name for `prompt`. **Breaking** for TypeScript code that used the result as a full `Flow`.
+- `ConnectedAccount` lists the fields `accounts.list()` returns: `username`, `name`, `display_name`, `profile_picture_url`, `account_type`, `status`, `text_limit` and `reconnect_to_publish`. `is_active`, `platform_username` and `created_at` are removed: the API never returned them. Use `status === 'connected'` for `is_active` and `username` for `platform_username`. **Breaking** for TypeScript code that read the removed fields; they were always `undefined`.
+- `accounts.list()` is typed with `selected_account_id`, the account to open on when your app has no choice of its own.
+- `FlowStats` matches what `flows.stats()` returns: `total_triggers`, `total_button_clicks`, `unique_users`, `status_breakdown` and `daily_timeline`. The old fields `completions`, `abandons`, `errors` and `completion_rate` were never returned.
+- `flows.collectedData()` is typed as the page the API returns: `data` is a list of answers, next to `pagination` and `filters`.
+
+### Added
+
+- `flows.collectedData(id, query)` takes the filters `page`, `limit`, `fieldType`, `searchTerm`, `validationStatus`, `dateFrom` and `dateTo`.
+- `flows.generate()` takes `locale`, the language the AI writes in.
+- `CreateFlowInput` has `seed_prompt` (the steps are built from it in the background) and `idempotency_key`.
+- `FlowStatus` includes `paused`.
+- `sh.http.requestText()` returns a body as text, for answers that are not JSON.
+
+### Changed
+
+- The generated `Operations` types follow the API's corrected OpenAPI document, so a few typed paths used through `sh.http` changed. Contact list pages with `page` (not `offset`) and takes `status`, `tag`, `sort_by` and `sort_order`; contact create takes `display_name` (not `first_name` and `last_name`); `/live-chat/{sessionId}/notes` is a `POST` with `action` or `text`. Inbox, broadcast, sequence and live-chat operations are typed. **Breaking** for TypeScript code that used the old shapes, which the API never accepted.
+
 ## [0.4.0] - 2026-11-07
 
 ### Added
@@ -78,3 +100,5 @@ First release on npm.
 [0.1.0]: https://www.npmjs.com/package/@sociahive/sdk/v/0.1.0
 [0.2.0]: https://www.npmjs.com/package/@sociahive/sdk/v/0.2.0
 [0.3.0]: https://www.npmjs.com/package/@sociahive/sdk/v/0.3.0
+[0.4.0]: https://www.npmjs.com/package/@sociahive/sdk/v/0.4.0
+[0.5.0]: https://www.npmjs.com/package/@sociahive/sdk/v/0.5.0

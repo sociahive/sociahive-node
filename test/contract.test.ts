@@ -25,7 +25,8 @@ interface Seen {
   headers: Record<string, string>
 }
 
-function mockClient(respond: (seen: Seen) => { status?: number; body: unknown; headers?: Record<string, string> } = () => ({ body: { success: true, data: { ok: true } } })) {
+/** `raw` answers with that text as-is (an event stream) instead of JSON. */
+function mockClient(respond: (seen: Seen) => { status?: number; body?: unknown; raw?: string; headers?: Record<string, string> } = () => ({ body: { success: true, data: { ok: true } } })) {
   const calls: Seen[] = []
   const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input))
@@ -38,7 +39,8 @@ function mockClient(respond: (seen: Seen) => { status?: number; body: unknown; h
     }
     calls.push(seen)
     const out = respond(seen)
-    return new Response(out.body === undefined ? '' : JSON.stringify(out.body), { status: out.status ?? 200, headers: out.headers })
+    const text = out.raw ?? (out.body === undefined ? '' : JSON.stringify(out.body))
+    return new Response(text, { status: out.status ?? 200, headers: out.headers })
   }) as typeof fetch
   const sh = new SociaHive({ apiKey: 'sk_test', baseUrl: 'https://api.test/api/v1', fetch: fetchImpl })
   return { sh, calls }
@@ -144,6 +146,148 @@ describe('flows', () => {
     assert.equal(calls[0]!.path, '/flows')
     assert.deepEqual(calls[0]!.query, { platform_user_id: '17841400000000000' })
     assert.equal(out.data[0]!.id, ID)
+  })
+
+  it('flows.stats returns the stats body as the API sends it', async () => {
+    const stats = {
+      total_triggers: 12,
+      total_button_clicks: 3,
+      unique_users: 9,
+      status_breakdown: { active: 1, completed: 8, error: 0, abandoned: 2, waiting: 1 },
+      daily_timeline: [{ date: '2027-01-04', triggers: 12 }],
+    }
+    const { sh } = mockClient(() => ({ body: stats }))
+    const out = await sh.flows.stats(ID)
+    assert.equal(out.status_breakdown.completed, 8)
+    assert.deepEqual(out, stats)
+  })
+
+  it('flows.collectedData sends the filters and returns the whole page', async () => {
+    const page = {
+      success: true,
+      data: [{ _id: ID2, fieldType: 'email', fieldValue: 'ana@example.com', validationStatus: 'valid' }],
+      pagination: { page: 2, limit: 20, total: 21, pages: 2 },
+      filters: { fieldType: 'email' },
+    }
+    const { sh, calls } = mockClient(() => ({ body: page }))
+    const out = await sh.flows.collectedData(ID, { page: 2, limit: 20, fieldType: 'email', validationStatus: 'valid' })
+    assert.equal(calls[0]!.path, `/flows/${ID}/collected-data`)
+    assert.deepEqual(calls[0]!.query, { page: '2', limit: '20', fieldType: 'email', validationStatus: 'valid' })
+    assert.equal(out.pagination.pages, 2)
+    assert.equal(out.data.length, 1)
+  })
+})
+
+/** One server-sent event per object, the way POST /flows/generate writes them. */
+function sse(...events: Array<Record<string, unknown>>): string {
+  return events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join('')
+}
+
+describe('flows.generate', () => {
+  const input = { prompt: 'Reply to "price" comments with the price list', account_id: ID, platform_user_id: '17841400000000000' }
+
+  it('sends prompt and returns the saved flow from the stream', async () => {
+    const { sh, calls } = mockClient(() => ({
+      raw: sse(
+        { type: 'progress', message: 'Reading your request' },
+        { type: 'text', content: 'Here is a flow ' },
+        { type: 'text', content: 'for price questions.' },
+        { type: 'progress', message: 'Building your flow' },
+        { type: 'flow', id: ID2, name: 'Price replies' },
+        { type: 'done' },
+      ),
+      headers: { 'Content-Type': 'text/event-stream' },
+    }))
+    const out = await sh.flows.generate({ ...input, locale: 'en' })
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0]!.method, 'POST')
+    assert.equal(calls[0]!.path, '/flows/generate')
+    assert.deepEqual(calls[0]!.body, { ...input, locale: 'en' })
+    assert.deepEqual(out, { id: ID2, name: 'Price replies', text: 'Here is a flow for price questions.' })
+  })
+
+  it('sends the deprecated `description` as `prompt`', async () => {
+    const { sh, calls } = mockClient(() => ({ raw: sse({ type: 'flow', id: ID2, name: 'Price replies' }, { type: 'done' }) }))
+    const out = await sh.flows.generate({ description: 'Reply to price comments', account_id: ID, platform_user_id: '1784' })
+    assert.deepEqual(calls[0]!.body, { prompt: 'Reply to price comments', account_id: ID, platform_user_id: '1784' })
+    assert.equal(out.id, ID2)
+  })
+
+  it('reads events split by CRLF and data spread over several lines', async () => {
+    const raw = 'data: {"type":"progress","message":"x"}\r\n\r\n: keep-alive\r\n\r\ndata: {"type":"flow",\r\ndata: "id":"' + ID2 + '","name":"Price replies"}\r\n\r\ndata: {"type":"done"}'
+    const { sh } = mockClient(() => ({ raw }))
+    assert.equal((await sh.flows.generate(input)).id, ID2)
+  })
+
+  it('throws the error event as a SociaHiveError', async () => {
+    const { sh } = mockClient(() => ({
+      raw: sse(
+        { type: 'progress', message: 'Reading your request' },
+        { type: 'error', message: 'AI credit limit reached. Upgrade your plan or add more credits.', code: 'CREDITS_EXHAUSTED' },
+        { type: 'done' },
+      ),
+    }))
+    await assert.rejects(sh.flows.generate(input), (err: unknown) => {
+      assert.ok(err instanceof SociaHiveError)
+      assert.equal(err.code, 'CREDITS_EXHAUSTED')
+      assert.equal(err.message, 'AI credit limit reached. Upgrade your plan or add more credits.')
+      assert.equal(err.status, 200)
+      return true
+    })
+  })
+
+  it('returns the flow when it was saved, even after an error event', async () => {
+    const { sh } = mockClient(() => ({
+      raw: sse({ type: 'error', message: 'Retrying', code: 'RETRY' }, { type: 'flow', id: ID2, name: 'Price replies' }, { type: 'done' }),
+    }))
+    assert.equal((await sh.flows.generate(input)).id, ID2)
+  })
+
+  it('throws no_flow with the AI text when the stream ends without a flow', async () => {
+    const { sh } = mockClient(() => ({
+      raw: sse({ type: 'text', content: 'Which post should this run on?' }, { type: 'done' }),
+    }))
+    await assert.rejects(sh.flows.generate(input), (err: unknown) => {
+      assert.ok(err instanceof SociaHiveError)
+      assert.equal(err.code, 'no_flow')
+      assert.match(err.message, /Which post should this run on\?/)
+      return true
+    })
+  })
+
+  it('throws no_flow on an empty stream', async () => {
+    const { sh } = mockClient(() => ({ raw: '' }))
+    await assert.rejects(sh.flows.generate(input), (err: unknown) => err instanceof SociaHiveError && err.code === 'no_flow')
+  })
+
+  it('maps a non-2xx answer to SociaHiveError', async () => {
+    const { sh } = mockClient(() => ({ status: 403, body: { error: 'feature_disabled' } }))
+    await assert.rejects(sh.flows.generate(input), (err: unknown) => {
+      assert.ok(err instanceof SociaHiveError)
+      assert.equal(err.status, 403)
+      assert.equal(err.code, 'feature_disabled')
+      return true
+    })
+  })
+
+  it('refuses a call without a prompt before sending', async () => {
+    const { sh, calls } = mockClient()
+    await assert.rejects(sh.flows.generate({ prompt: '  ', account_id: ID, platform_user_id: '1784' }), /prompt/)
+    assert.equal(calls.length, 0)
+  })
+})
+
+describe('accounts', () => {
+  it('accounts.list returns the accounts and selected_account_id', async () => {
+    const body = {
+      data: [{ id: ID, platform: 'instagram', platform_user_id: '1784', username: 'shop', status: 'connected', reconnect_to_publish: true }],
+      selected_account_id: ID,
+    }
+    const { sh } = mockClient(() => ({ body }))
+    const out = await sh.accounts.list()
+    assert.equal(out.selected_account_id, ID)
+    assert.equal(out.data[0]!.username, 'shop')
+    assert.equal(out.data[0]!.status, 'connected')
   })
 })
 

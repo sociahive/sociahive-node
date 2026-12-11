@@ -117,6 +117,26 @@ await sh.flows.discardChanges(flowId, { expectedRev: changes.rev })
 `flows.list()` items carry `hasPendingChanges`, and
 `flows.get(flowId, { version: 'pending' })` returns the unpublished graph.
 
+`flows.generate` has AI build a flow from a plain description and saves it as a draft on the account. It resolves once the flow is saved, with its `id` and `name`:
+
+```ts
+const flow = await sh.flows.generate({
+  prompt: 'When someone comments "price" on a reel, send them the price list in a DM',
+  account_id: accounts[0].id,
+  platform_user_id: accounts[0].platform_user_id,
+})
+const { nodes } = await sh.flows.get(flow.id)
+```
+
+It waits up to two minutes (`sh.flows.generate(input, { timeoutMs })` to change that). When the AI ends without a flow it throws a `SociaHiveError` with code `no_flow`, and the message holds what the AI said.
+
+`flows.collectedData` pages through the answers a flow's data collection steps gathered:
+
+```ts
+const page = await sh.flows.collectedData(flow.id, { fieldType: 'email', limit: 100 })
+console.log(`${page.pagination.total} emails`)
+```
+
 `posts.bulk` applies one action to up to 50 existing posts. It does not create posts; call `posts.create` for each one.
 
 ```ts

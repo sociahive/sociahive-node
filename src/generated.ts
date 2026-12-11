@@ -2,7 +2,7 @@
 // AUTO-GENERATED from SociaHive's public v1 OpenAPI spec (https://www.sociahive.com/api/v1/openapi.json). Do not edit by hand.
 
 /** Platform ids the public API lists today. */
-export type KnownPlatform = "instagram" | "messenger" | "whatsapp" | "linkedin" | "twitter" | "tiktok" | "telegram" | "threads" | "youtube" | "bluesky" | "pinterest" | "facebook"
+export type KnownPlatform = "instagram" | "facebook" | "twitter" | "linkedin" | "tiktok" | "telegram" | "whatsapp" | "messenger" | "youtube" | "threads" | "bluesky" | "pinterest"
 
 /** A platform id. New platforms arrive as plain strings, so this stays open. */
 export type Platform = KnownPlatform | (string & {})
@@ -18,13 +18,17 @@ export type ConnectedAccount = {
   /** Platform id. Known values: `instagram`, `messenger`, `whatsapp`, `linkedin`, `twitter`, `tiktok`, `telegram`, `threads`, `youtube`, `bluesky`, `pinterest`, `facebook`, `discord`, `mastodon`, `lemmy`, `devto`, `hashnode`, `wordpress`, `listmonk`, `slack`, `tumblr`, `dribbble`, `twitch`, `kick`. Treat any other value as unknown, never as an error. */
   platform: string
   platform_user_id: string
-  platform_username?: string
+  username?: string
+  name?: string
   display_name?: string
-  is_active: boolean
-  created_at: string
+  profile_picture_url?: string
+  /** Instagram account type. Known values: `PERSONAL`, `BUSINESS`, `CREATOR`. Treat any other value as unknown, never as an error. */
+  account_type?: string
+  /** Connection state. Anything but `connected` needs a reconnect in Connected accounts. Known values: `connected`, `needs_reauth`, `expired`, `pending_phone`. Treat any other value as unknown, never as an error. */
+  status: string
   /** Most characters a post on this account may have. X is 280, or more for an X Premium account where long posts are on (rolling out). */
   text_limit?: number
-  /** Present and true on an Instagram account whose posts Instagram refuses until it is reconnected in Connected accounts. Its automations keep running. */
+  /** Present and true on an account that must be reconnected in Connected accounts before posts to it go out: an Instagram account whose posts Instagram refuses, or a Facebook Page connected without the permission to post. Its automations keep running. */
   reconnect_to_publish?: boolean
 }
 
@@ -361,11 +365,39 @@ export type CreateFlowRequest = {
   /** MongoDB ObjectId (24-character hex string) */
   account_id: string
   platform_user_id: string
-  /** Connected-account platform identifier */
   platform?: Platform
+  /** Without a trigger the flow starts on direct messages; pick the real trigger later. */
   trigger?: {
-    type: "post_comment" | "story_reply" | "message" | "comment" | "keyword" | "live_comment" | "ad_click" | "referral_link" | "instagram_story_mention"
+    type: "post_comment" | "story_reply" | "message" | "comment" | "keyword" | "live_comment" | "ad_click" | "referral_link" | "instagram_story_mention" | "new_follower" | "whatsapp_message" | "whatsapp_ads" | "whatsapp_welcome" | "whatsapp_ref_url" | "messenger_message" | "facebook_comments" | "facebook_ads" | "messenger_ref_url" | "messenger_qr_code" | "facebook_shop_message" | "telegram_message" | "telegram_ref_url" | "youtube_comment"
+    /** Defaults to `instagram`. */
+    platform?: Platform
+    /** Trigger settings, such as `keywords`, `media_ids` or `select_all_posts`. */
+    config?: Record<string, unknown>
+    value?: string
   }
+  /** A plain-language description of what the flow should do. The server builds the steps from it in the background; the flow stays a draft. */
+  seed_prompt?: string
+  /** One key per create intent. A repeat with the same key returns the flow the first call created instead of a second one. */
+  idempotency_key?: string
+}
+
+export type FlowTemplateSummary = {
+  id: string
+  name: string
+  description: string
+  icon: string
+  category: string
+  trigger_type: string
+  featured: boolean
+  steps: {
+    id: string
+    title: string
+    /** The key of `inputs` this step fills, or null when it takes no input. */
+    input_key: string | null
+    placeholder: string | null
+    helper_text: string | null
+  }[]
+  default_inputs: Record<string, unknown>
 }
 
 /** What publishing the unpublished changes would change. */
@@ -455,6 +487,76 @@ export type ContentInsights = {
   rationales: string[]
 }
 
+/** Who receives it: every reachable contact, one segment, or contacts with some tags. A shape that matches none of these is read as every contact. */
+export type BroadcastAudience = {
+  type: "all"
+} | {
+  type: "segment"
+  /** MongoDB ObjectId (24-character hex string) */
+  segment_id: string
+} | {
+  type: "tags"
+  tag_names: string[]
+  /** `any` (the default): contacts with any of the tags. `all`: contacts with every tag. */
+  match?: "any" | "all"
+}
+
+export type CreateBroadcastRequest = {
+  name: string
+  channel: "instagram" | "messenger" | "whatsapp"
+  /** Plain text. Up to 1,000 characters on Instagram and Messenger, 2,000 on WhatsApp. */
+  message: string
+  audience?: BroadcastAudience
+  /** When to send it (ISO 8601). A time already past sends it within a minute. */
+  scheduled_at?: string
+}
+
+/** Edits apply only while the broadcast is a draft or scheduled. */
+export type UpdateBroadcastRequest = {
+  /** `send` sends a draft, scheduled or failed broadcast to its audience now. `cancel` stops a scheduled or sending broadcast. With `action`, the other fields are ignored. */
+  action?: "send" | "cancel"
+  name?: string
+  message?: string
+  audience?: BroadcastAudience
+  /** Adding a time to a draft schedules it. */
+  scheduled_at?: string
+}
+
+/** One step. A draft may hold incomplete steps; turning the sequence on checks that each step is complete. */
+export type SequenceStep = {
+  /** Your id for the step, unique in the sequence. */
+  step_id: string
+  order: number
+  type: "message" | "delay" | "action"
+  /** `delay` steps: minutes to wait, at least 1. */
+  delay_minutes?: number
+  /** `message` steps. */
+  message?: {
+    platform: "instagram" | "messenger" | "whatsapp"
+    text: string
+  }
+  /** `action` steps. */
+  action?: {
+    type: "add_tag" | "remove_tag" | "set_attribute"
+    value: string
+  }
+}
+
+export type CreateSequenceRequest = {
+  name: string
+  description?: string
+  steps?: SequenceStep[]
+}
+
+export type UpdateSequenceRequest = {
+  name?: string
+  description?: string
+  /** `active` turns it on (from `draft` or `paused`), `paused` stops it (from `active`), `draft` returns a paused sequence to editing. Turning it on needs every step complete (a 400 with `step_errors` otherwise) and room in your plan (a 403 with `upgrade_required`). */
+  status?: "draft" | "active" | "paused"
+  /** Replaces every step. On an active sequence each step must be complete. */
+  steps?: SequenceStep[]
+}
+
 export type WebhookEvent = "message.received" | "comment.received" | "flow.triggered" | "flow.completed" | "flow.error" | "post.published" | "post.failed" | "post.review_decision" | "post.plug_fired" | "account.disconnected" | "whatsapp.template_status"
 
 export type WebhookIntegrationType = "webhook" | "custom" | "n8n" | "make" | "zapier"
@@ -525,7 +627,7 @@ export type PresignUploadRequest = {
   filename: string
   /** Allowed MIME types only. Anything else is rejected with invalid_input. A PDF is for a file in a flow message; it is refused as post media. */
   mime_type: "image/jpeg" | "image/png" | "image/webp" | "video/mp4" | "video/quicktime" | "application/pdf"
-  /** File size in bytes. Per-tier limits: Growth 25 MB, Scale 100 MB, Agency 500 MB. */
+  /** File size in bytes. Per-plan limits: Creator 25 MB, Studio 50 MB, Pro and Agency 500 MB. */
   size_bytes: number
 }
 
@@ -1432,6 +1534,90 @@ export type CommentsInboxItem = {
   unread: boolean
 }
 
+export type InboxConversation = {
+  _id: string
+  contact_id?: string
+  account_id?: string
+  platform: string
+  platform_user_id?: string
+  /** Who answers: automations, a person who took over, or nobody (closed). Known values: `automated`, `paused`, `live_agent`, `resumed`, `closed`. Treat any other value as unknown, never as an error. */
+  status: string
+  last_message_at?: string
+  last_message_preview?: string
+  unread_count?: number
+  /** Who wrote last. Known values: `contact`, `agent`, `bot`. Treat any other value as unknown, never as an error. */
+  last_sender_type?: string
+  support?: {
+    assignee_id?: string | null
+    tags?: string[]
+    status?: string
+    priority?: string
+  }
+  /** Instagram and Messenger only: whether a reply can still be sent, and until when. */
+  messaging_window?: Record<string, unknown>
+  contact: {
+    display_name: string
+    username?: string
+    avatar_url?: string
+    phone?: string
+    email?: string
+  }
+}
+
+export type InboxConversationPage = {
+  data: InboxConversation[]
+  /** Names of the people assigned to the rows on this page, by user id. */
+  agents: Record<string, string>
+  /** Conversations per tab with the same filters, whatever tab is open. */
+  counts: {
+    all: number
+    unassigned: number
+    mine: number
+    "ai-review": number
+    unread: number
+    needs_reply: number
+  }
+  total: number
+  page: number
+  pageSize: number
+  /** Send it back as `as_of` when reading the next pages, so new messages do not move rows between pages. */
+  asOf: string | null
+  hasMore: boolean
+}
+
+export type InboxMessage = {
+  _id: string
+  sessionId: string
+  contactId: string
+  accountId?: string
+  platform: string
+  /** Inbound is from the person, outbound from you, a teammate or an automation. Known values: `inbound`, `outbound`. Treat any other value as unknown, never as an error. */
+  direction: string
+  /** What the message holds. Known values: `text`, `image`, `video`, `audio`, `document`, `template`, `interactive`, `share`, `story_mention`, `reel`, `sticker`, `unsupported`. Treat any other value as unknown, never as an error. */
+  messageType: string
+  content: {
+    text?: string
+    mediaUrl?: string
+    caption?: string
+  }
+  /** Who wrote it: the person, someone on your team, or an automation. Known values: `contact`, `agent`, `bot`. Treat any other value as unknown, never as an error. */
+  senderType: string
+  /** `failed` means the platform did not take the message: the person never received it. Known values: `sent`, `delivered`, `read`, `failed`. Treat any other value as unknown, never as an error. */
+  status: string
+  createdAt: string
+  /** Inbound messages only: the person who wrote it. */
+  sender?: {
+    displayName: string
+    avatarURL?: string
+  }
+}
+
+export type InboxSendError = {
+  error: string
+  /** Set on the `Idempotency-Key` answers, e.g. `IN_PROGRESS`, `IDEMPOTENCY_KEY_REUSED`, `IDEMPOTENCY_UNAVAILABLE`. */
+  code?: string
+}
+
 export type BulkPostActionRequest = {
   action: "schedule" | "delete" | "update_status"
   post_ids: string[]
@@ -1455,7 +1641,7 @@ export type PlugTarget = {
 
 export type PostPlugs = {
   plugs: Plug[]
-  /** Targets of the post that can carry a plug (X, Instagram, Facebook, LinkedIn company pages). */
+  /** Targets of the post that can carry a plug (X, Instagram, Facebook, YouTube, LinkedIn company pages). */
   targets: PlugTarget[]
   limits: {
     per_target: number
@@ -1606,6 +1792,8 @@ export interface Operations {
     path: never
     query: {
       status?: "draft" | "scheduled" | "publishing" | "published" | "partially_published" | "failed" | "pending_approval"
+      /** Posts with a target on this connected account. */
+      account_id?: string
       /** Comma-separated post tag ids. Returns posts that carry any of them. */
       tags?: string
       limit?: number
@@ -1767,6 +1955,36 @@ export interface Operations {
     body: never
     response: PostEnvelope
   }
+  /** Send again only the platforms that failed on a post */
+  "POST /posts/{id}/retry": {
+    path: {
+      /** MongoDB ObjectId (24-character hex string) */
+      id: string
+    }
+    query: never
+    body: {
+      platforms?: {
+        /** Platform id. Known values: `instagram`, `messenger`, `whatsapp`, `linkedin`, `twitter`, `tiktok`, `telegram`, `threads`, `youtube`, `bluesky`, `pinterest`, `facebook`, `discord`, `mastodon`, `lemmy`, `devto`, `hashnode`, `wordpress`, `listmonk`, `slack`, `tumblr`, `dribbble`, `twitch`, `kick`. Treat any other value as unknown, never as an error. */
+        platform: string
+        /** One account on that platform. Omit for every account on it. */
+        account_id?: string
+      }[]
+      /** Set true, after checking the platform, to retry a failure that may have posted (code MAY_HAVE_POSTED otherwise). */
+      acknowledge_may_have_posted?: boolean
+      /** Set true, after checking X, to retry an X Article whose last publish is unconfirmed. */
+      acknowledge_unconfirmed?: boolean
+    }
+    response: {
+      data: {
+        post: Post
+        retried: {
+          /** Platform id. Known values: `instagram`, `messenger`, `whatsapp`, `linkedin`, `twitter`, `tiktok`, `telegram`, `threads`, `youtube`, `bluesky`, `pinterest`, `facebook`, `discord`, `mastodon`, `lemmy`, `devto`, `hashnode`, `wordpress`, `listmonk`, `slack`, `tumblr`, `dribbble`, `twitch`, `kick`. Treat any other value as unknown, never as an error. */
+          platform: string
+          account_id: string
+        }[]
+      }
+    }
+  }
   /** Cancel a scheduled post — reverts to draft */
   "POST /posts/{id}/cancel": {
     path: {
@@ -1825,6 +2043,32 @@ export interface Operations {
     body: CreateFlowRequest
     response: FlowEnvelope
   }
+  /** List ready-made flow templates */
+  "GET /flows/templates": {
+    path: never
+    query: {
+      /** `true` for every template; without it only the featured ones. */
+      all?: "true"
+    }
+    body: never
+    response: {
+      data: FlowTemplateSummary[]
+    }
+  }
+  /** Create a flow from a template */
+  "POST /flows/from-template": {
+    path: never
+    query: never
+    body: {
+      template_id: string
+      /** MongoDB ObjectId (24-character hex string) */
+      account_id: string
+      platform_user_id: string
+      /** Values for the template steps, keyed by their `input_key`. */
+      inputs?: Record<string, unknown>
+    }
+    response: FlowEnvelope
+  }
   /** Get a flow with nodes + edges */
   "GET /flows/{id}": {
     path: {
@@ -1848,7 +2092,7 @@ export interface Operations {
     body: {
       name?: string
       description?: string
-      status?: "draft" | "published" | "archived"
+      status?: "draft" | "published" | "paused" | "archived"
       trigger?: Record<string, unknown>
     }
     response: FlowUpdateEnvelope
@@ -1861,7 +2105,11 @@ export interface Operations {
     }
     query: never
     body: never
-    response: void
+    response: {
+      success: true
+      message: string
+      flow: Record<string, unknown>
+    }
   }
   /** Add a node to a flow */
   "POST /flows/{id}/nodes": {
@@ -1926,7 +2174,20 @@ export interface Operations {
       /** MongoDB ObjectId (24-character hex string) */
       id: string
     }
-    query: never
+    query: {
+      page?: number
+      /** Up to 100; a larger value reads 100. */
+      limit?: number
+      /** One kind of answer, such as `email`, `phone` or `text`. */
+      fieldType?: string
+      /** Answers containing this text, ignoring case. */
+      searchTerm?: string
+      validationStatus?: "valid" | "invalid"
+      /** Collected at or after this date (ISO 8601). */
+      dateFrom?: string
+      /** Collected at or before this date (ISO 8601). */
+      dateTo?: string
+    }
     body: never
     response: CollectedDataPage
   }
@@ -1935,12 +2196,15 @@ export interface Operations {
     path: never
     query: never
     body: {
-      description: string
+      /** What the flow should do, in plain language. */
+      prompt: string
       /** MongoDB ObjectId (24-character hex string) */
       account_id: string
       platform_user_id: string
-      /** Connected-account platform identifier */
+      /** Defaults to `instagram`. */
       platform?: Platform
+      /** Language the AI writes in, such as `en` or `es`. Defaults to the account owner's language. */
+      locale?: string
     }
     response: void
   }
@@ -2019,14 +2283,20 @@ export interface Operations {
   "GET /contacts": {
     path: never
     query: {
+      page?: number
+      /** Up to 100; a larger value reads 100. */
       limit?: number
-      offset?: number | null
+      status?: "active" | "inactive" | "blocked"
+      /** Contacts carrying this tag name. */
+      tag?: string
       /** Connected-account platform identifier */
       platform?: Platform
       /** Matches name, email or username. */
       search?: string
       /** Exact match on one of the contact's platform ids, such as the sender id of a flow.triggered event. */
       platform_user_id?: string
+      sort_by?: "last_active_at" | "created_at" | "display_name" | "interaction_count"
+      sort_order?: "asc" | "desc"
     }
     body: never
     response: ContactListEnvelope
@@ -2039,10 +2309,11 @@ export interface Operations {
       /** Connected-account platform identifier */
       platform: Platform
       platform_user_id: string
-      first_name?: string
-      last_name?: string
+      display_name?: string
       email?: string
       phone?: string
+      tags?: string[]
+      source?: "manual" | "import" | "webhook" | "referral" | "growth_tool"
     }
     response: ContactEnvelope
   }
@@ -2131,7 +2402,27 @@ export interface Operations {
   "POST /broadcasts": {
     path: never
     query: never
-    body: Record<string, unknown>
+    body: CreateBroadcastRequest
+    response: ObjectEnvelope
+  }
+  /** Get a broadcast */
+  "GET /broadcasts/{id}": {
+    path: {
+      /** MongoDB ObjectId (24-character hex string) */
+      id: string
+    }
+    query: never
+    body: never
+    response: ObjectEnvelope
+  }
+  /** Send, cancel or edit a broadcast */
+  "PATCH /broadcasts/{id}": {
+    path: {
+      /** MongoDB ObjectId (24-character hex string) */
+      id: string
+    }
+    query: never
+    body: UpdateBroadcastRequest
     response: ObjectEnvelope
   }
   /** List sequences */
@@ -2147,13 +2438,36 @@ export interface Operations {
   "POST /sequences": {
     path: never
     query: never
-    body: Record<string, unknown>
+    body: CreateSequenceRequest
+    response: ObjectEnvelope
+  }
+  /** Get a sequence */
+  "GET /sequences/{id}": {
+    path: {
+      /** MongoDB ObjectId (24-character hex string) */
+      id: string
+    }
+    query: never
+    body: never
+    response: ObjectEnvelope
+  }
+  /** Update a sequence or change its status */
+  "PATCH /sequences/{id}": {
+    path: {
+      /** MongoDB ObjectId (24-character hex string) */
+      id: string
+    }
+    query: never
+    body: UpdateSequenceRequest
     response: ObjectEnvelope
   }
   /** List tags */
   "GET /tags": {
     path: never
-    query: never
+    query: {
+      /** Tags whose name contains this text, ignoring case. */
+      search?: string
+    }
     body: never
     response: {
       data: Record<string, unknown>[]
@@ -2163,7 +2477,11 @@ export interface Operations {
   "POST /tags": {
     path: never
     query: never
-    body: Record<string, unknown>
+    body: {
+      name: string
+      color?: string
+      description?: string
+    }
     response: ObjectEnvelope
   }
   /** List segments */
@@ -2180,6 +2498,16 @@ export interface Operations {
     path: never
     query: never
     body: Record<string, unknown>
+    response: ObjectEnvelope
+  }
+  /** Get a segment */
+  "GET /segments/{id}": {
+    path: {
+      /** MongoDB ObjectId (24-character hex string) */
+      id: string
+    }
+    query: never
+    body: never
     response: ObjectEnvelope
   }
   /** List bot fields */
@@ -2250,29 +2578,51 @@ export interface Operations {
   /** List live-chat sessions */
   "GET /live-chat": {
     path: never
-    query: never
+    query: {
+      status?: "automated" | "paused" | "live_agent" | "resumed" | "closed"
+    }
     body: never
     response: {
       data: Record<string, unknown>[]
     }
   }
-  /** Create a live-chat session */
+  /** Take over a conversation */
   "POST /live-chat": {
     path: never
     query: never
-    body: Record<string, unknown>
+    body: {
+      contact_id: string
+      account_id: string
+      platform: string
+      platform_user_id: string
+      /** The conversation `_id`. */
+      session_id?: string
+      /** User id of the person who takes over. Defaults to the key's owner. */
+      agent_id?: string
+    }
     response: ObjectEnvelope
   }
-  /** Get notes on a live-chat session */
-  "GET /live-chat/{sessionId}/notes": {
+  /** Hand back, close or add a note to a live-chat session */
+  "POST /live-chat/{sessionId}/notes": {
     path: {
       /** MongoDB ObjectId (24-character hex string) */
       sessionId: string
     }
     query: never
-    body: never
+    body: {
+      action?: "handback" | "close" | "report" | "block"
+      /** With `report` only. */
+      reason?: string
+      /** The note. Required without `action`. */
+      text?: string
+      /** User id the note is written as. Defaults to the key's owner. */
+      agent_id?: string
+    }
     response: {
-      data: Record<string, unknown>[]
+      data: {
+        status?: string
+        added?: boolean
+      }
     }
   }
   /** Get auto-message settings (welcome, away, default reply) */
@@ -3183,6 +3533,92 @@ export interface Operations {
       data: {
         seen: number
       }
+    }
+  }
+  /** List inbox conversations */
+  "GET /inbox/conversations": {
+    path: never
+    query: {
+      /** The tab. Defaults to `all`; `closed` lists closed conversations, every other tab open ones. */
+      filter?: "all" | "unassigned" | "mine" | "ai-review" | "closed"
+      /** Matches the contact's name or username, or the last message, ignoring case. */
+      q?: string
+      platform?: string
+      tag?: string
+      /** User id of the person assigned. */
+      assignee?: string
+      /** Support status: `open`, `waiting_on_customer`, `waiting_on_agent`, `pending`, `resolved` or `closed`. */
+      status?: string
+      /** `low`, `normal`, `high` or `urgent`. */
+      priority?: string
+      /** One connected account's conversations, plus website chats. An account that is not yours is a 404. */
+      accountId?: string
+      page?: number
+      limit?: number
+      /** The `asOf` of the first page. */
+      as_of?: string
+    }
+    body: never
+    response: InboxConversationPage
+  }
+  /** Get an inbox conversation */
+  "GET /inbox/{sessionId}": {
+    path: {
+      /** The conversation `_id`. */
+      sessionId: string
+    }
+    query: never
+    body: never
+    response: {
+      data: InboxConversation & {
+        resolved_origin: {
+          /** What started the conversation, e.g. `Direct message` or `Reel comment`. Null when unknown. */
+          startedFrom: string | null
+          /** The current name of the automation that started it, or null. */
+          automationName: string | null
+          startedFromTrigger?: string | null
+          startedFromMedia?: string | null
+        }
+      }
+      /** Name of the person assigned, by user id. */
+      agents: Record<string, string>
+    }
+  }
+  /** List the messages of a conversation */
+  "GET /inbox/{sessionId}/messages": {
+    path: {
+      /** The conversation `_id`. */
+      sessionId: string
+    }
+    query: {
+      limit?: number
+      /** An ISO 8601 date: only messages created before it. */
+      before?: string
+    }
+    body: never
+    response: {
+      data: InboxMessage[]
+      /** True when the page is full, so older messages may exist. */
+      hasMore: boolean
+    }
+  }
+  /** Reply in a conversation */
+  "POST /inbox/{sessionId}/messages": {
+    path: {
+      /** The conversation `_id`. */
+      sessionId: string
+    }
+    query: never
+    body: {
+      /** The message. Required for an image too, where it is saved as the caption in the inbox and is not sent to the person. */
+      text: string
+      /** Defaults to `text`. With `image`, the picture at `mediaUrl` is sent. */
+      type?: "text" | "image"
+      /** HTTPS address of the picture. Used only with `type: image`; without it an image reply cannot be sent and is saved as failed. */
+      mediaUrl?: string
+    }
+    response: {
+      data: InboxMessage
     }
   }
 }

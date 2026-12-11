@@ -24,8 +24,9 @@ import {
   signaturesResource,
   webhooksResource,
 } from './resources'
+import { flowFromStream } from './flow-generate'
 import type {
-  ConnectedAccount,
+  ConnectedAccountList,
   Post,
   Flow,
   FlowNode,
@@ -36,6 +37,8 @@ import type {
   AnalyticsQuery,
   CreatePostInput,
   CreateFlowInput,
+  GenerateFlowInput,
+  GeneratedFlow,
   AddEdgeInput,
   ListPostsQuery,
   ListFlowsQuery,
@@ -60,6 +63,9 @@ export interface SociaHiveOptions {
 }
 
 const DEFAULT_BASE_URL = 'https://www.sociahive.com/api/v1'
+
+/** `flows.generate()` waits for the AI to build and save the flow, which takes longer than a plain request. */
+const GENERATE_TIMEOUT_MS = 120000
 
 export class SociaHive {
   /** Low-level transport, for operations the resources below don't wrap yet. */
@@ -104,7 +110,7 @@ export class SociaHive {
     // ── accounts ────────────────────────────────────────────────────────
 
   readonly accounts = {
-    list: (platform?: Platform): Promise<{ data: ConnectedAccount[] }> =>
+    list: (platform?: Platform): Promise<ConnectedAccountList> =>
       this.request('GET', '/connected-accounts', undefined, { platform }),
   }
 
@@ -281,14 +287,30 @@ export class SociaHive {
     },
     stats: (id: string): Promise<FlowStats> =>
       this.requestUnwrapped('GET', `/flows/${encodeURIComponent(id)}/stats`),
-    collectedData: (id: string): Promise<{ data: Record<string, unknown[]> }> =>
-      this.request('GET', `/flows/${encodeURIComponent(id)}/collected-data`),
-    generate: (input: {
-      description: string
-      account_id: string
-      platform_user_id: string
-      platform?: Platform
-    }): Promise<Flow> => this.requestUnwrapped('POST', '/flows/generate', input),
+    /** Answers the flow's data collection steps gathered, newest first. Up to 100 a page. */
+    collectedData: (
+      id: string,
+      q: Api.QueryOf<'GET /flows/{id}/collected-data'> = {},
+    ): Promise<Api.CollectedDataPage> =>
+      this.http.raw('GET /flows/{id}/collected-data', { path: { id }, query: q }),
+    /**
+     * AI builds a flow from `prompt` and saves it as a draft on the account.
+     * Resolves once the flow is saved, with its `id` and `name`; read the
+     * steps with `get(id)`. Throws `SociaHiveError` when the AI reports an
+     * error, or with code `no_flow` when it ends without a flow. Waits up to
+     * two minutes unless `timeoutMs` says otherwise.
+     */
+    generate: async (input: GenerateFlowInput, opts: { timeoutMs?: number } = {}): Promise<GeneratedFlow> => {
+      const { prompt, description, ...rest } = input
+      const text = prompt ?? description
+      if (typeof text !== 'string' || !text.trim()) {
+        throw new Error('@sociahive/sdk: flows.generate needs a prompt')
+      }
+      const stream = await this.http.requestText('POST', '/flows/generate', { ...rest, prompt: text }, undefined, {
+        timeoutMs: opts.timeoutMs ?? GENERATE_TIMEOUT_MS,
+      })
+      return flowFromStream(stream)
+    },
   }
 
   // ── analytics ───────────────────────────────────────────────────────
