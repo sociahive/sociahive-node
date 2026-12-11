@@ -41,6 +41,8 @@ import type {
   GenerateFlowInput,
   GeneratedFlow,
   AddEdgeInput,
+  AddNodeInput,
+  DeletedFlow,
   ListPostsQuery,
   ListFlowsQuery,
   BulkPostActionInput,
@@ -260,8 +262,8 @@ export class SociaHive {
     ): Promise<Flow> =>
       unwrapKey(await this.request('PATCH', `/flows/${encodeURIComponent(id)}`, patch), 'flow') as Flow,
     /** Moves the flow to trash (status `archived`) and returns `{ success, message, flow }`. */
-    delete: async (id: string): Promise<Api.ResponseOf<'DELETE /flows/{id}'>> => {
-      const out = await this.http.call('DELETE /flows/{id}', { path: { id } })
+    delete: async (id: string): Promise<DeletedFlow> => {
+      const out = await this.request<DeletedFlow>('DELETE', `/flows/${encodeURIComponent(id)}`)
       return out?.flow ? { ...out, flow: normalizeId(out.flow) } : out
     },
     activate: (id: string): Promise<Flow> =>
@@ -269,32 +271,43 @@ export class SociaHive {
     deactivate: (id: string): Promise<Flow> =>
       this.flows.update(id, { status: 'draft' }),
     // v1 quirk: node and edge writes answer { node } / { edge }; return the object itself.
-    addNode: async (
-      flowId: string,
-      node: { type: string; data: Record<string, unknown>; position?: { x: number; y: number } },
-    ): Promise<FlowNode> =>
-      unwrapKey(await this.request('POST', `/flows/${encodeURIComponent(flowId)}/nodes`, node), 'node') as FlowNode,
+    /**
+     * Add a step. Returns the step with `id` set to its database id, the one
+     * `updateNode` and `addEdge` take; the id it was created with is in `temp_id`.
+     */
+    addNode: async (flowId: string, node: AddNodeInput): Promise<FlowNode> =>
+      stepWithDatabaseId(unwrapKey(await this.request('POST', `/flows/${encodeURIComponent(flowId)}/nodes`, node), 'node')),
+    /**
+     * Replace a step's `data` with `data`. `nodeId` is the step's `id` (its
+     * database id). Returns the stored step.
+     */
     updateNode: async (
       flowId: string,
       nodeId: string,
       data: Record<string, unknown>,
     ): Promise<FlowNode> =>
-      unwrapKey(
-        await this.request(
-          'PUT',
-          `/flows/${encodeURIComponent(flowId)}/nodes/${encodeURIComponent(nodeId)}`,
-          { data },
+      stepWithDatabaseId(
+        unwrapKey(
+          await this.request(
+            'PUT',
+            `/flows/${encodeURIComponent(flowId)}/nodes/${encodeURIComponent(nodeId)}`,
+            { data },
+          ),
+          'node',
         ),
-        'node',
-      ) as FlowNode,
+      ),
+    /**
+     * Connect two steps, named by their `id` (database id) as `source_id` and
+     * `target_id`. The connection leaves the source step's default output.
+     */
     addEdge: async (flowId: string, edge: AddEdgeInput): Promise<FlowEdge> => {
+      // `source` and `target` are the deprecated names; the handles, `type` and `data` are not read by the API.
       const body = {
-        source: edge.source,
-        target: edge.target,
-        sourceHandle: edge.source_handle,
-        targetHandle: edge.target_handle,
-        type: edge.type,
-        data: edge.data,
+        source_id: edge.source_id ?? edge.source,
+        target_id: edge.target_id ?? edge.target,
+        ...(edge.label !== undefined ? { label: edge.label } : {}),
+        ...(edge.condition !== undefined ? { condition: edge.condition } : {}),
+        ...(edge.id !== undefined ? { id: edge.id } : {}),
       }
       return unwrapKey(await this.request('POST', `/flows/${encodeURIComponent(flowId)}/edges`, body), 'edge') as FlowEdge
     },
@@ -371,4 +384,18 @@ export class SociaHive {
   readonly comments: ReturnType<typeof commentsResource>
   /** Which notices reach you where, and muted clients. */
   readonly notifications: ReturnType<typeof notificationsResource>
+}
+
+/**
+ * The node routes answer a step whose `id` is the one it was created with (or
+ * `node_<time>`), which no route accepts; `_id` is its database id. Return
+ * `_id` as `id`, as `flows.get()` does, and a different created-with id as
+ * `temp_id`, the name the API stores it under.
+ */
+function stepWithDatabaseId(step: unknown): FlowNode {
+  const node = step as Record<string, unknown>
+  if (!node || typeof node._id !== 'string') return node as FlowNode
+  const { id: createdWith, ...rest } = node
+  const keepAsTempId = typeof createdWith === 'string' && createdWith !== node._id && rest.temp_id === undefined
+  return { ...rest, id: node._id, ...(keepAsTempId ? { temp_id: createdWith } : {}) } as FlowNode
 }

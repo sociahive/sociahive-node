@@ -15,7 +15,9 @@ All notable changes to `@sociahive/sdk` are listed here. The format follows [Kee
 - `flows.collectedData()` is typed as the page the API returns: `data` is a list of answers, next to `pagination` and `filters`.
 - `flows.addNode()`, `flows.updateNode()` and `flows.addEdge()` return the node or edge, as typed. They returned the API's `{ node }` or `{ edge }` answer, so `result.id` was `undefined`. An answer without `node` or `edge` is returned as is. **Breaking** for code that read `.node` or `.edge` from the result.
 - `flows.create()`, `flows.update()`, `flows.activate()` and `flows.deactivate()` return the flow, as typed. They returned the API's `{ flow }` or `{ success, flow }` answer, so `result.id` was `undefined`. An answer without `flow` is returned as is; the whole `PATCH` answer, with `warnings`, is `sh.http.raw('PATCH /flows/{id}', ...)`. **Breaking** for code that read `.flow` from the result.
-- `flows.delete()` returns the API's answer, `{ success, message, flow }`, with the flow it moved to trash (status `archived`). It returned nothing.
+- `flows.delete()` returns the API's answer, `{ success, message, flow }` (`DeletedFlow`), with the flow it moved to trash (status `archived`). It returned nothing.
+- `flows.addEdge()` works. It sent `source` and `target`, which the API refuses with HTTP 400; it now sends `source_id` and `target_id`, plus `label`, `condition` and `id` when given. `source` and `target` still work as deprecated names. A connection always leaves the source step's default output.
+- `flows.addNode()` and `flows.updateNode()` return the step's database id as `id`, the id `updateNode()` and `addEdge()` take, as `flows.get()` already did. `addNode()` returned the id the step was created with, which no route accepts; that id is now in `temp_id`. **Breaking** for code that kept the created-with id from `addNode()`.
 
 ### Added
 
@@ -27,6 +29,10 @@ All notable changes to `@sociahive/sdk` are listed here. The format follows [Kee
 
 ### Changed
 
+- `flows.addNode()` takes `AddNodeInput`: `position` is required, as the API requires it, and `data` is optional; `name` and `id` can be sent too. **Breaking** for TypeScript code that left out `position`; the API refused those calls.
+- `flows.addEdge()`: `source_handle`, `target_handle`, `type` and `data` are deprecated and no longer sent, because the API never read them. Use `label` and `condition`.
+- `FlowEdge` has `source_id`, `target_id`, `label` and `condition` (how `flows.get()` lists connections), and `source` and `target` are optional (they are on what `addEdge()` returns). `sourceHandle` and `targetHandle` are removed: the API never returned them. `FlowNode` has `_id`, `name` and `temp_id`. **Breaking** for TypeScript code that read `edge.source` as a `string`.
+- `flows.updateNode()` is documented as what it does: the `data` you send replaces the step's whole `data`, its `name` included.
 - The generated `Operations` types follow the API's corrected OpenAPI document, so a few typed paths used through `sh.http` changed. Contact list pages with `page` (not `offset`) and takes `status`, `tag`, `sort_by` and `sort_order`; contact create takes `display_name` (not `first_name` and `last_name`); `/live-chat/{sessionId}/notes` is a `POST` with `action` or `text`. Inbox, broadcast, sequence and live-chat operations are typed. **Breaking** for TypeScript code that used the old shapes, which the API never accepted.
 
 ## [0.4.0] - 2026-11-07

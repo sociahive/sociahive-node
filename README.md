@@ -130,6 +130,14 @@ const { nodes } = await sh.flows.get(flow.id)
 
 It waits up to two minutes (`sh.flows.generate(input, { timeoutMs })` to change that). When the AI ends without a flow it throws a `SociaHiveError` with code `no_flow`, and the message holds what the AI said.
 
+Steps and connections are named by the step's `id`, its database id: `addNode`, `updateNode` and `flows.get` all return it as `id`. Pass it to `updateNode` and, as `source_id` and `target_id`, to `addEdge`. A connection always leaves the source step's default output. `updateNode` replaces the step's whole `data`, so send back the fields you want to keep:
+
+```ts
+const step = await sh.flows.addNode(flow.id, { type: 'message', position: { x: 300, y: 0 }, data: { text: 'Here is the price list' } })
+await sh.flows.addEdge(flow.id, { source_id: nodes[0].id, target_id: step.id })
+await sh.flows.updateNode(flow.id, step.id, { ...step.data, text: 'Here is our price list' })
+```
+
 `flows.collectedData` pages through the answers a flow's data collection steps gathered:
 
 ```ts

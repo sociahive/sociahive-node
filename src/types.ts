@@ -183,30 +183,91 @@ export interface GeneratedFlow {
   text: string
 }
 
+/**
+ * A flow step. `id` is the step's database id (the API's `_id`): pass it to
+ * `updateNode`, and as `source_id` / `target_id` to `addEdge`. `addNode` puts
+ * the id you sent (or the API's `node_<time>` one) in `temp_id`; the API
+ * finds steps by `_id` only.
+ */
 export interface FlowNode {
   id: string
+  _id?: string
   type: string
   data: Record<string, unknown>
   position?: { x: number; y: number }
+  name?: string
+  /** The `id` the step was created with. The node and edge routes do not accept it. */
+  temp_id?: string
+  [key: string]: unknown
 }
 
+/**
+ * A connection between two steps. `flows.get()` lists them as stored
+ * (`source_id`, `target_id`); `addEdge()` returns the API's create answer
+ * (`source`, `target`, with `label` and `condition` in `data`).
+ */
 export interface FlowEdge {
   id: string
-  source: string
-  target: string
-  sourceHandle?: string
-  targetHandle?: string
+  _id?: string
+  source_id?: string
+  target_id?: string
+  source?: string
+  target?: string
+  label?: string
+  condition?: Record<string, unknown>
   type?: string
+  data?: Record<string, unknown>
+  [key: string]: unknown
+}
+
+/** Body of `flows.addNode()`. */
+export interface AddNodeInput {
+  /** The step type, such as `message`. */
+  type: string
+  /** Where the step sits on the canvas. The API requires it. */
+  position: { x: number; y: number }
+  /** The step's content. A `name` in it wins over `name` below. */
+  data?: Record<string, unknown>
+  /** Defaults to "<Type> Node". */
+  name?: string
+  /** Your own id for the step, returned as `temp_id`. The step's `id` is its database id. */
+  id?: string
+}
+
+/**
+ * Body of `flows.addEdge()`. Steps are named by their `id` (the database id
+ * `addNode`, `updateNode` and `flows.get` return). A connection always leaves
+ * the source step's default output.
+ */
+export interface AddEdgeInput {
+  /** The step the connection leaves from. */
+  source_id?: string
+  /** The step the connection goes to. */
+  target_id?: string
+  label?: string
+  /** Defaults to `{ type: 'default' }`. */
+  condition?: Record<string, unknown>
+  /** Your own id for the connection. Defaults to `edge_<time>`. */
+  id?: string
+  /** @deprecated Use `source_id`. Sent as `source_id`. */
+  source?: string
+  /** @deprecated Use `target_id`. Sent as `target_id`. */
+  target?: string
+  /** @deprecated The API does not read it; not sent. */
+  source_handle?: string
+  /** @deprecated The API does not read it; not sent. */
+  target_handle?: string
+  /** @deprecated The API does not read it; not sent. */
+  type?: string
+  /** @deprecated The API does not read it; not sent. Use `label` and `condition`. */
   data?: Record<string, unknown>
 }
 
-export interface AddEdgeInput {
-  source: string
-  target: string
-  source_handle?: string
-  target_handle?: string
-  type?: string
-  data?: Record<string, unknown>
+/** Result of `flows.delete()`: the flow, now in the trash (`status: 'archived'`). */
+export interface DeletedFlow {
+  success: true
+  message: string
+  flow: Flow
 }
 
 /** Result of `flows.stats()`: triggers, button clicks, people, runs by status and triggers per day. */

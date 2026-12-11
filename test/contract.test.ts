@@ -12,7 +12,7 @@ import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { SociaHive, SociaHiveError } from '../src/index'
+import { SociaHive, SociaHiveError, type DeletedFlow } from '../src/index'
 
 const ID = '507f1f77bcf86cd799439011'
 const ID2 = '507f1f77bcf86cd799439012'
@@ -177,41 +177,75 @@ describe('flows', () => {
     assert.equal(out.data.length, 1)
   })
 
-  it('flows.addNode returns the node, not the { node } answer', async () => {
+  // The node and edge routes answer `{ node }` / `{ edge }` and find steps by
+  // their database id (`_id`). POST /flows/{id}/edges reads `source_id` and
+  // `target_id`; POST /flows/{id}/nodes requires `position`.
+  it('flows.addNode sends type and position and returns the step with its database id as `id`', async () => {
     const node = { _id: ID2, id: 'node_1', type: 'message', position: { x: 0, y: 0 }, data: { name: 'Message Node', text: 'Hi' } }
     const { sh, calls } = mockClient(() => ({ body: { node } }))
     const out = await sh.flows.addNode(ID, { type: 'message', data: { text: 'Hi' }, position: { x: 0, y: 0 } })
     assert.equal(calls[0]!.method, 'POST')
     assert.equal(calls[0]!.path, `/flows/${ID}/nodes`)
     assert.deepEqual(calls[0]!.body, { type: 'message', data: { text: 'Hi' }, position: { x: 0, y: 0 } })
-    assert.deepEqual(out, node)
+    assert.deepEqual(out, { ...node, id: ID2, temp_id: 'node_1' })
+    assert.equal('node' in out, false)
   })
 
-  it('flows.updateNode returns the node, not the { node, updatedAt } answer', async () => {
-    const node = { _id: ID2, id: 'node_1', type: 'message', data: { text: 'Bye' } }
+  it('flows.addNode sends name and id when given, and data is optional', async () => {
+    const { sh, calls } = mockClient(() => ({ body: { node: { _id: ID2, id: 'welcome', type: 'message', position: { x: 1, y: 2 }, data: { name: 'Welcome' } } } }))
+    const out = await sh.flows.addNode(ID, { type: 'message', position: { x: 1, y: 2 }, name: 'Welcome', id: 'welcome' })
+    assert.deepEqual(calls[0]!.body, { type: 'message', position: { x: 1, y: 2 }, name: 'Welcome', id: 'welcome' })
+    assert.equal(out.id, ID2)
+    assert.equal(out.temp_id, 'welcome')
+  })
+
+  it('flows.addNode accepts a bare step without the `node` wrapper', async () => {
+    const node = { _id: ID2, id: 'node_1', type: 'message', data: { text: 'Hi' } }
+    const { sh } = mockClient(() => ({ body: node }))
+    assert.deepEqual(await sh.flows.addNode(ID, { type: 'message', position: { x: 0, y: 0 } }), { ...node, id: ID2, temp_id: 'node_1' })
+  })
+
+  it('flows.updateNode sends { data } to the step id and returns the stored step with `id` = `_id`', async () => {
+    const node = { _id: ID2, temp_id: 'node_1', type: 'message', data: { text: 'Bye' } }
     const { sh, calls } = mockClient(() => ({ body: { node, updatedAt: '2026-12-11T10:00:00.000Z' } }))
     const out = await sh.flows.updateNode(ID, ID2, { text: 'Bye' })
     assert.equal(calls[0]!.method, 'PUT')
     assert.equal(calls[0]!.path, `/flows/${ID}/nodes/${ID2}`)
     assert.deepEqual(calls[0]!.body, { data: { text: 'Bye' } })
-    assert.deepEqual(out, node)
+    assert.deepEqual(out, { ...node, id: ID2 })
   })
 
-  it('flows.addEdge returns the edge, not the { edge } answer', async () => {
-    const edge = { _id: ID2, source: 'a', target: 'b', type: 'custom', data: { label: '' } }
+  it('flows.updateNode returns `_id` as `id` when the stored step has another `id`', async () => {
+    const { sh } = mockClient(() => ({ body: { node: { _id: ID2, id: 'node_1', type: 'message', data: {} } } }))
+    const out = await sh.flows.updateNode(ID, ID2, {})
+    assert.equal(out.id, ID2)
+    assert.equal(out.temp_id, 'node_1')
+  })
+
+  it('flows.addEdge sends source_id and target_id and returns the edge, not the { edge } answer', async () => {
+    const edge = { _id: 'edge_1', id: 'edge_1', source: ID, target: ID2, type: 'custom', data: { label: 'Yes', condition: { type: 'default' } } }
     const { sh, calls } = mockClient(() => ({ body: { edge } }))
-    const out = await sh.flows.addEdge(ID, { source: 'a', target: 'b' })
+    const out = await sh.flows.addEdge(ID, { source_id: ID, target_id: ID2, label: 'Yes' })
     assert.equal(calls[0]!.method, 'POST')
     assert.equal(calls[0]!.path, `/flows/${ID}/edges`)
-    assert.equal(out.id, ID2)
-    assert.equal(out.source, 'a')
+    assert.deepEqual(calls[0]!.body, { source_id: ID, target_id: ID2, label: 'Yes' })
+    assert.deepEqual(out, edge)
     assert.equal('edge' in out, false)
   })
 
-  it('flows.addNode returns an answer without `node` as is', async () => {
-    const node = { id: 'node_1', type: 'message', data: { text: 'Hi' } }
-    const { sh } = mockClient(() => ({ body: node }))
-    assert.deepEqual(await sh.flows.addNode(ID, { type: 'message', data: { text: 'Hi' } }), node)
+  it('flows.addEdge sends condition and id when given', async () => {
+    const { sh, calls } = mockClient(() => ({ body: { edge: { _id: 'e1', id: 'e1' } } }))
+    await sh.flows.addEdge(ID, { source_id: ID, target_id: ID2, condition: { type: 'default' }, id: 'e1' })
+    assert.deepEqual(calls[0]!.body, { source_id: ID, target_id: ID2, condition: { type: 'default' }, id: 'e1' })
+  })
+
+  it('flows.addEdge maps the deprecated source and target, and drops fields the API does not read', async () => {
+    const edge = { _id: ID2, source: 'a', target: 'b', type: 'custom', data: { label: '' } }
+    const { sh, calls } = mockClient(() => ({ body: { edge } }))
+    const out = await sh.flows.addEdge(ID, { source: 'a', target: 'b', source_handle: 'btn_1', target_handle: 'in', type: 'custom', data: { x: 1 } })
+    assert.deepEqual(calls[0]!.body, { source_id: 'a', target_id: 'b' })
+    assert.equal(out.id, ID2)
+    assert.equal(out.source, 'a')
   })
 
   it('flows.create returns the flow, not the { flow } answer', async () => {
@@ -246,7 +280,7 @@ describe('flows', () => {
     const { sh, calls } = mockClient(() => ({
       body: { success: true, message: 'Flow moved to trash', flow: { _id: ID, name: 'Price DM', status: 'archived' } },
     }))
-    const out = await sh.flows.delete(ID)
+    const out: DeletedFlow = await sh.flows.delete(ID)
     assert.equal(calls[0]!.method, 'DELETE')
     assert.equal(calls[0]!.path, `/flows/${ID}`)
     assert.equal(out.success, true)
