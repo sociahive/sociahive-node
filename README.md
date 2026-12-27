@@ -75,7 +75,7 @@ OAuth flows, see the OAuth quickstart in
 | Resource | Methods |
 |---|---|
 | `accounts` | `list` |
-| `posts` | `list`, `get`, `create`, `update`, `delete`, `schedule`, `publish`, `cancel`, `bulk`, `duplicate` |
+| `posts` | `list`, `get`, `create`, `update`, `delete`, `schedule`, `publish`, `cancel`, `bulk`, `duplicate`, `setYouTubeThumbnail` |
 | `media` | `list` (media library), `upload` (presign, PUT and verify in one call), `presign`, `verify`, `uploadFromUrl`, `generateImage`, `imageAllowance` |
 | `signatures` | `list`, `create`, `update`, `delete` |
 | `postingSlots` | `list`, `create`, `update`, `delete`, `occurrences`, `findSlot` |

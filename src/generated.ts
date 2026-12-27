@@ -573,23 +573,33 @@ export type UpdateBroadcastRequest = {
   scheduled_at?: string
 }
 
-/** One step. A draft may hold incomplete steps; turning the sequence on checks that each step is complete. */
+/** One step. `type` selects which content object applies: `delay` uses `delay_minutes` (at least 1 minute to turn the sequence on); `message` uses `message` (`platform` instagram, messenger or whatsapp, and `text`); `action` uses `action` (`add_tag`, `remove_tag` or `set_attribute` with `value`, written `field=value` for set_attribute); `sms` uses `sms.text`; `email` uses `email.subject` and `email.body_html`; `condition` uses `condition` (`field`, `operator`, `value` for equals, not_equals and contains, `source` tag or custom_field, and `on_no_match` exit or continue). An unknown type or field is a 400. A draft may hold incomplete steps; turning the sequence on checks that each step is complete. `sms` and `email` steps send from your own connected provider, only to contacts who opted in, within your plan's monthly quota, so turning the sequence on needs that provider connected and a plan that includes it. */
 export type SequenceStep = {
-  /** Your id for the step, unique in the sequence. */
   step_id: string
   order: number
-  type: "message" | "delay" | "action"
-  /** `delay` steps: minutes to wait, at least 1. */
+  type: "message" | "delay" | "action" | "sms" | "email" | "condition"
   delay_minutes?: number
-  /** `message` steps. */
   message?: {
-    platform: "instagram" | "messenger" | "whatsapp"
-    text: string
+    platform?: string
+    text?: string
   }
-  /** `action` steps. */
   action?: {
     type: "add_tag" | "remove_tag" | "set_attribute"
-    value: string
+    value?: string
+  }
+  sms?: {
+    text?: string
+  }
+  email?: {
+    subject?: string
+    body_html?: string
+  }
+  condition?: {
+    source?: "tag" | "custom_field"
+    field?: string
+    operator?: "equals" | "not_equals" | "exists" | "not_exists" | "contains"
+    value?: string
+    on_no_match?: "exit" | "continue"
   }
 }
 
@@ -602,7 +612,7 @@ export type CreateSequenceRequest = {
 export type UpdateSequenceRequest = {
   name?: string
   description?: string
-  /** `active` turns it on (from `draft` or `paused`), `paused` stops it (from `active`), `draft` returns a paused sequence to editing. Turning it on needs every step complete (a 400 with `step_errors` otherwise) and room in your plan (a 403 with `upgrade_required`). */
+  /** `active` turns it on (from `draft` or `paused`), `paused` stops it (from `active`), `draft` returns a paused sequence to editing. Turning it on needs every step complete (a 400 with `step_errors` otherwise), a connected provider and a plan that includes it for each `sms` or `email` step (a 400, or a 403 with `upgrade_required`, both with `step_errors`), and room in your plan (a 403 with `upgrade_required`). A step type that is switched off for your account is refused with a 403. */
   status?: "draft" | "active" | "paused"
   /** Replaces every step. On an active sequence each step must be complete. */
   steps?: SequenceStep[]
@@ -2042,6 +2052,28 @@ export interface Operations {
       }
     }
   }
+  /** Change the thumbnail of a published YouTube video */
+  "POST /posts/{id}/youtube-thumbnail": {
+    path: {
+      /** MongoDB ObjectId (24-character hex string) */
+      id: string
+    }
+    query: never
+    body: {
+      /** An https URL of the image. */
+      thumbnail_url: string
+      /** One YouTube channel of the post. Omit for every YouTube channel the post was published to. */
+      account_id?: string
+    }
+    response: {
+      data: {
+        updated: {
+          account_id: string
+          video_id: string
+        }[]
+      }
+    }
+  }
   /** Cancel a scheduled post — reverts to draft */
   "POST /posts/{id}/cancel": {
     path: {
@@ -2580,6 +2612,33 @@ export interface Operations {
       description?: string
     }
     response: ObjectEnvelope
+  }
+  /** Update a tag */
+  "PATCH /tags/{id}": {
+    path: {
+      /** MongoDB ObjectId (24-character hex string) */
+      id: string
+    }
+    query: never
+    body: {
+      color?: string
+      description?: string
+    }
+    response: ObjectEnvelope
+  }
+  /** Delete a tag */
+  "DELETE /tags/{id}": {
+    path: {
+      /** MongoDB ObjectId (24-character hex string) */
+      id: string
+    }
+    query: never
+    body: never
+    response: {
+      data: {
+        deleted: true
+      }
+    }
   }
   /** List segments */
   "GET /segments": {
