@@ -160,6 +160,21 @@ export class SociaHive {
     duplicate: (id: string): Promise<Post> =>
       this.requestUnwrapped('POST', `/posts/${encodeURIComponent(id)}/duplicate`),
     /**
+     * Set a new custom thumbnail on the YouTube video or Short a post already
+     * published. `thumbnailUrl` is an https image URL. `accountId` picks one
+     * channel when the post went to several. For a post that is not live yet,
+     * set the `yt_thumbnail_url` option on the post instead.
+     */
+    setYouTubeThumbnail: (
+      id: string,
+      thumbnailUrl: string,
+      options: { accountId?: string } = {},
+    ): Promise<{ updated: Array<{ account_id: string; video_id: string }> }> =>
+      this.requestUnwrapped('POST', `/posts/${encodeURIComponent(id)}/youtube-thumbnail`, {
+        thumbnail_url: thumbnailUrl,
+        ...(options.accountId !== undefined && { account_id: options.accountId }),
+      }),
+    /**
      * Apply one action to up to 50 existing posts: schedule them, delete them,
      * or set their status. It does not create posts; call `create()` for each.
      */

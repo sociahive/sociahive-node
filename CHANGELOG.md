@@ -4,6 +4,16 @@ All notable changes to `@sociahive/sdk` are listed here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-27
+
+### Added
+
+- `posts.setYouTubeThumbnail(postId, thumbnailUrl, { accountId })` sets a new custom thumbnail on the YouTube video or Short a post already published. It resolves with `updated`, the channels and videos that were changed. It throws a `SociaHiveError` with code `NOT_PUBLISHED` when the video is not live yet (set the `yt_thumbnail_url` option on the post instead), `VIDEO_PROCESSING` while YouTube is still processing the video, and `THUMBNAIL_NOT_SET` with YouTube's reason when YouTube refuses the image. Up to 20 thumbnail changes a day.
+
+### Changed
+
+- Types regenerated from the API's OpenAPI document: sequence steps list every step type (`message`, `delay`, `action`, `sms`, `email`, `condition`).
+
 ## [0.5.0] - 2026-12-12
 
 ### Fixed

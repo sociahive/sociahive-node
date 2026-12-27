@@ -59,6 +59,7 @@ const CASES: Case[] = [
   ['POST /posts/{id}/schedule', (sh) => sh.posts.schedule(ID, '2026-11-01T09:00:00Z'), `/posts/${ID}/schedule`, {}, { scheduled_at: '2026-11-01T09:00:00Z', timezone: 'UTC' }],
   ['POST /posts/{id}/publish', (sh) => sh.posts.publish(ID), `/posts/${ID}/publish`],
   ['POST /posts/{id}/cancel', (sh) => sh.posts.cancel(ID), `/posts/${ID}/cancel`],
+  ['POST /posts/{id}/youtube-thumbnail', (sh) => sh.posts.setYouTubeThumbnail(ID, 'https://cdn.example.com/cover.jpg'), `/posts/${ID}/youtube-thumbnail`, {}, { thumbnail_url: 'https://cdn.example.com/cover.jpg' }],
   ['POST /posts/bulk', (sh) => sh.posts.bulk({ action: 'schedule', post_ids: [ID, ID2], scheduled_for: '2026-11-01T09:00:00Z' }), '/posts/bulk', {}, { action: 'schedule', post_ids: [ID, ID2], scheduled_for: '2026-11-01T09:00:00Z' }],
   ['POST /posts/{id}/duplicate', (sh) => sh.calendar.duplicate(ID), `/posts/${ID}/duplicate`],
   ['GET /calendar', (sh) => sh.calendar.month({ year: 2026, month: 11 }), '/calendar', { year: '2026', month: '11' }],
