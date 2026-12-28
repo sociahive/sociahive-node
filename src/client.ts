@@ -15,6 +15,7 @@ import {
   calendarResource,
   clientInvitesResource,
   commentsResource,
+  facebookResource,
   youtubeResource,
   linkClicksResource,
   mediaResource,
@@ -101,6 +102,7 @@ export class SociaHive {
     this.approvals = approvalsResource(this.http)
     this.comments = commentsResource(this.http)
     this.youtube = youtubeResource(this.http)
+    this.facebook = facebookResource(this.http)
     this.notifications = notificationsResource(this.http)
   }
 
@@ -399,8 +401,10 @@ export class SociaHive {
   readonly approvals: ReturnType<typeof approvalsResource>
   /** Comments on posts and the comments inbox. */
   readonly comments: ReturnType<typeof commentsResource>
-  /** Videos and playlists already on a YouTube channel. */
+  /** Videos, playlists, comments and captions already on a YouTube channel. */
   readonly youtube: ReturnType<typeof youtubeResource>
+  /** Posts already on a Facebook Page, and their comments. */
+  readonly facebook: ReturnType<typeof facebookResource>
   /** Which notices reach you where, and muted clients. */
   readonly notifications: ReturnType<typeof notificationsResource>
 }

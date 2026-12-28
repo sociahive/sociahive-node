@@ -88,7 +88,8 @@ OAuth flows, see the OAuth quickstart in
 | `webhooks` | `list`, `create`, `update`, `delete` |
 | `approvals` | `list`, `get`, `approve`, `requestChanges`, `undo` |
 | `comments` | `list`, `add`, `resolve`, `inbox`, `markSeen` |
-| `youtube` | `videos`, `updateVideo`, `playlists`, `addToPlaylist`: videos and playlists already on a YouTube channel |
+| `youtube` | `videos`, `updateVideo`, `playlists`, `addToPlaylist`, `comments`, `moderateComments`, `setCaptions`: what is already on a YouTube channel |
+| `facebook` | `posts`, `updatePost`, `deletePost`, `comments`, `moderateComments`, `replyToComment`: what is already on a Facebook Page |
 | `notifications` | `matrix`, `updateMatrix`, `muteClient`, `unmuteClient` |
 | `flows` | `list`, `get`, `create`, `update`, `delete`, `activate`, `deactivate`, `addNode`, `updateNode`, `addEdge`, `stats`, `collectedData`, `generate`, `pending`, `publishChanges`, `discardChanges` |
 | `analytics` | `get`, `export`, `contentInsights` |

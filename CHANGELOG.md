@@ -4,6 +4,15 @@ All notable changes to `@sociahive/sdk` are listed here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-28
+
+### Added
+
+- `youtube.comments()`, `youtube.moderateComments(input)` and `youtube.setCaptions(videoId, input)` list and moderate the comments on a connected YouTube channel, and set a video's captions from an .srt or .vtt link.
+- `facebook.posts()`, `facebook.updatePost()`, `facebook.deletePost()`, `facebook.comments()`, `facebook.moderateComments()` and `facebook.replyToComment()` manage what is already on a connected Facebook Page: list its posts, edit one SociaHive published, delete one, and read, hide, unhide, delete or answer comments.
+- Facebook targets take the content type `reel`, and the `metadata` options `fb_cta_type`, `fb_cta_link` (a button on a link post) and `fb_target_countries` (who sees the post).
+- YouTube targets take `yt_captions_url` and `yt_captions_language`.
+
 ## [0.7.0] - 2026-12-28
 
 ### Added
