@@ -15,6 +15,7 @@ import {
   calendarResource,
   clientInvitesResource,
   commentsResource,
+  youtubeResource,
   linkClicksResource,
   mediaResource,
   notificationsResource,
@@ -99,6 +100,7 @@ export class SociaHive {
     this.webhooks = webhooksResource(this.http)
     this.approvals = approvalsResource(this.http)
     this.comments = commentsResource(this.http)
+    this.youtube = youtubeResource(this.http)
     this.notifications = notificationsResource(this.http)
   }
 
@@ -397,6 +399,8 @@ export class SociaHive {
   readonly approvals: ReturnType<typeof approvalsResource>
   /** Comments on posts and the comments inbox. */
   readonly comments: ReturnType<typeof commentsResource>
+  /** Videos and playlists already on a YouTube channel. */
+  readonly youtube: ReturnType<typeof youtubeResource>
   /** Which notices reach you where, and muted clients. */
   readonly notifications: ReturnType<typeof notificationsResource>
 }

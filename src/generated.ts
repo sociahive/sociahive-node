@@ -334,7 +334,7 @@ export type CreatePostRequest = {
       url: string
       /** Alt text for an image, sent to every platform that accepts alt text. */
       alt_text?: string
-      /** Video only: the chosen cover image (an uploaded image or a grabbed frame). Sent to YouTube (custom thumbnail, unless yt_thumbnail_url is set), Instagram reels (cover_url) and Pinterest video pins (cover_image_url). `thumbnail_url` stays the automatic poster. */
+      /** Video only: the chosen cover image (an uploaded image or a grabbed frame). Sent to YouTube (custom thumbnail, unless yt_thumbnail_url is set), Facebook video posts (thumb), Instagram reels (cover_url) and Pinterest video pins (cover_image_url). `thumbnail_url` stays the automatic poster. */
       cover_url?: string
       /** Video only: the time of the chosen cover frame, in milliseconds. Sent to Instagram reels (thumb_offset, when there is no cover_url) and TikTok Direct Post (video_cover_timestamp_ms). */
       cover_time_ms?: number
@@ -347,7 +347,7 @@ export type CreatePostRequest = {
       url: string
       /** Alt text for an image, sent to every platform that accepts alt text. */
       alt_text?: string
-      /** Video only: the chosen cover image (an uploaded image or a grabbed frame). Sent to YouTube (custom thumbnail, unless yt_thumbnail_url is set), Instagram reels (cover_url) and Pinterest video pins (cover_image_url). `thumbnail_url` stays the automatic poster. */
+      /** Video only: the chosen cover image (an uploaded image or a grabbed frame). Sent to YouTube (custom thumbnail, unless yt_thumbnail_url is set), Facebook video posts (thumb), Instagram reels (cover_url) and Pinterest video pins (cover_image_url). `thumbnail_url` stays the automatic poster. */
       cover_url?: string
       /** Video only: the time of the chosen cover frame, in milliseconds. Sent to Instagram reels (thumb_offset, when there is no cover_url) and TikTok Direct Post (video_cover_timestamp_ms). */
       cover_time_ms?: number
@@ -361,7 +361,7 @@ export type CreatePostRequest = {
         url: string
         /** Alt text for an image, sent to every platform that accepts alt text. */
         alt_text?: string
-        /** Video only: the chosen cover image (an uploaded image or a grabbed frame). Sent to YouTube (custom thumbnail, unless yt_thumbnail_url is set), Instagram reels (cover_url) and Pinterest video pins (cover_image_url). `thumbnail_url` stays the automatic poster. */
+        /** Video only: the chosen cover image (an uploaded image or a grabbed frame). Sent to YouTube (custom thumbnail, unless yt_thumbnail_url is set), Facebook video posts (thumb), Instagram reels (cover_url) and Pinterest video pins (cover_image_url). `thumbnail_url` stays the automatic poster. */
         cover_url?: string
         /** Video only: the time of the chosen cover frame, in milliseconds. Sent to Instagram reels (thumb_offset, when there is no cover_url) and TikTok Direct Post (video_cover_timestamp_ms). */
         cover_time_ms?: number
@@ -1685,6 +1685,36 @@ export type InboxSendFailed = {
   data: InboxMessage
 }
 
+export type YouTubeVideoSummary = {
+  video_id: string
+  title: string
+  url: string
+  thumbnail_url?: string
+  published_at?: string
+  privacy?: "public" | "unlisted" | "private"
+}
+
+export type YouTubeVideo = {
+  account_id: string
+  video_id: string
+  url: string
+  title: string
+  description: string
+  tags: string[]
+  category_id?: string
+  privacy?: "public" | "unlisted" | "private"
+  embeddable?: boolean
+  license?: "youtube" | "creativeCommon"
+}
+
+export type YouTubePlaylist = {
+  playlist_id: string
+  title: string
+  url: string
+  privacy?: "public" | "unlisted" | "private"
+  video_count?: number
+}
+
 export type BulkPostActionRequest = {
   action: "schedule" | "delete" | "update_status"
   post_ids: string[]
@@ -1826,6 +1856,33 @@ export type PlatformDestinationList = {
   destinations: PlatformDestination[]
 }
 
+export type UpdateYouTubeVideoRequest = {
+  /** The connected YouTube account (its id from `GET /connected-accounts`). May be left out when one YouTube channel is connected. */
+  account_id?: string
+  /** Up to 100 characters, no < or >. */
+  title?: string
+  /** Up to 5,000 bytes (fewer characters in non-Latin scripts or with emoji), no < or >. */
+  description?: string
+  /** Replaces the tags. Up to 500 characters in total. */
+  tags?: string[]
+  /** A YouTube category id, for example `22` (People & Blogs). */
+  category_id?: string
+  privacy?: "public" | "unlisted" | "private"
+  /** Whether other sites may embed the video. */
+  embeddable?: boolean
+  license?: "youtube" | "creativeCommon"
+}
+
+export type AddToYouTubePlaylistRequest = {
+  /** The connected YouTube account (its id from `GET /connected-accounts`). May be left out when one YouTube channel is connected. */
+  account_id?: string
+  video_id: string
+  playlist_id?: string
+  playlist_title?: string
+  /** For a playlist that is created. Defaults to public. */
+  privacy?: "public" | "unlisted" | "private"
+}
+
 /** Every v1 operation, keyed by "METHOD /path". */
 export interface Operations {
   /** List connected social media accounts */
@@ -1902,7 +1959,7 @@ export interface Operations {
           url: string
           /** Alt text for an image, sent to every platform that accepts alt text. */
           alt_text?: string
-          /** Video only: the chosen cover image (an uploaded image or a grabbed frame). Sent to YouTube (custom thumbnail, unless yt_thumbnail_url is set), Instagram reels (cover_url) and Pinterest video pins (cover_image_url). `thumbnail_url` stays the automatic poster. */
+          /** Video only: the chosen cover image (an uploaded image or a grabbed frame). Sent to YouTube (custom thumbnail, unless yt_thumbnail_url is set), Facebook video posts (thumb), Instagram reels (cover_url) and Pinterest video pins (cover_image_url). `thumbnail_url` stays the automatic poster. */
           cover_url?: string
           /** Video only: the time of the chosen cover frame, in milliseconds. Sent to Instagram reels (thumb_offset, when there is no cover_url) and TikTok Direct Post (video_cover_timestamp_ms). */
           cover_time_ms?: number
@@ -1915,7 +1972,7 @@ export interface Operations {
           url: string
           /** Alt text for an image, sent to every platform that accepts alt text. */
           alt_text?: string
-          /** Video only: the chosen cover image (an uploaded image or a grabbed frame). Sent to YouTube (custom thumbnail, unless yt_thumbnail_url is set), Instagram reels (cover_url) and Pinterest video pins (cover_image_url). `thumbnail_url` stays the automatic poster. */
+          /** Video only: the chosen cover image (an uploaded image or a grabbed frame). Sent to YouTube (custom thumbnail, unless yt_thumbnail_url is set), Facebook video posts (thumb), Instagram reels (cover_url) and Pinterest video pins (cover_image_url). `thumbnail_url` stays the automatic poster. */
           cover_url?: string
           /** Video only: the time of the chosen cover frame, in milliseconds. Sent to Instagram reels (thumb_offset, when there is no cover_url) and TikTok Direct Post (video_cover_timestamp_ms). */
           cover_time_ms?: number
@@ -1929,7 +1986,7 @@ export interface Operations {
             url: string
             /** Alt text for an image, sent to every platform that accepts alt text. */
             alt_text?: string
-            /** Video only: the chosen cover image (an uploaded image or a grabbed frame). Sent to YouTube (custom thumbnail, unless yt_thumbnail_url is set), Instagram reels (cover_url) and Pinterest video pins (cover_image_url). `thumbnail_url` stays the automatic poster. */
+            /** Video only: the chosen cover image (an uploaded image or a grabbed frame). Sent to YouTube (custom thumbnail, unless yt_thumbnail_url is set), Facebook video posts (thumb), Instagram reels (cover_url) and Pinterest video pins (cover_image_url). `thumbnail_url` stays the automatic poster. */
             cover_url?: string
             /** Video only: the time of the chosen cover frame, in milliseconds. Sent to Instagram reels (thumb_offset, when there is no cover_url) and TikTok Direct Post (video_cover_timestamp_ms). */
             cover_time_ms?: number
@@ -3745,6 +3802,68 @@ export interface Operations {
     }
     response: {
       data: InboxMessage
+    }
+  }
+  /** List a YouTube channel's videos */
+  "GET /youtube/videos": {
+    path: never
+    query: {
+      /** The connected YouTube account (its id from `GET /connected-accounts`). May be left out when one YouTube channel is connected. */
+      account_id?: string
+      limit?: number
+      page_token?: string
+    }
+    body: never
+    response: {
+      data: {
+        account_id: string
+        videos: YouTubeVideoSummary[]
+        next_page_token?: string
+      }
+    }
+  }
+  /** Edit a YouTube video */
+  "PATCH /youtube/videos/{id}": {
+    path: {
+      /** The YouTube video id. */
+      id: string
+    }
+    query: never
+    body: UpdateYouTubeVideoRequest
+    response: {
+      data: YouTubeVideo
+    }
+  }
+  /** List a YouTube channel's playlists */
+  "GET /youtube/playlists": {
+    path: never
+    query: {
+      /** The connected YouTube account (its id from `GET /connected-accounts`). May be left out when one YouTube channel is connected. */
+      account_id?: string
+    }
+    body: never
+    response: {
+      data: {
+        account_id: string
+        playlists: YouTubePlaylist[]
+      }
+    }
+  }
+  /** Add a video to a YouTube playlist */
+  "POST /youtube/playlists/items": {
+    path: never
+    query: never
+    body: AddToYouTubePlaylistRequest
+    response: {
+      data: {
+        account_id: string
+        video_id: string
+        playlist_id: string
+        playlist_title: string
+        playlist_url: string
+        created: boolean
+        already_in_playlist: boolean
+      }
     }
   }
 }

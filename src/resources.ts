@@ -252,3 +252,20 @@ export function notificationsResource(t: Transport) {
       t.call('DELETE /me/notification-matrix/mutes', { query: { group_id: groupId } }),
   }
 }
+
+/** Videos and playlists already on a connected YouTube channel, whether or not SociaHive posted them. */
+export function youtubeResource(t: Transport) {
+  return {
+    /** The channel's videos and Shorts, newest first. Pass `next_page_token` back as `page_token` for older ones. */
+    videos: (q: Api.QueryOf<'GET /youtube/videos'> = {}): Promise<Api.DataOf<'GET /youtube/videos'>> =>
+      t.call('GET /youtube/videos', { query: q }),
+    /** Change the fields you send on a video; the rest stay as they are. Up to 30 edits a day. */
+    updateVideo: (videoId: string, patch: Api.UpdateYouTubeVideoRequest): Promise<Api.YouTubeVideo> =>
+      t.call('PATCH /youtube/videos/{id}', { path: { id: videoId }, body: patch }),
+    playlists: (accountId?: string): Promise<Api.DataOf<'GET /youtube/playlists'>> =>
+      t.call('GET /youtube/playlists', { query: { account_id: accountId } }),
+    /** Add a video to a playlist, by `playlist_id` or `playlist_title`. A title no playlist has creates it. */
+    addToPlaylist: (input: Api.AddToYouTubePlaylistRequest): Promise<Api.DataOf<'POST /youtube/playlists/items'>> =>
+      t.call('POST /youtube/playlists/items', { body: input }),
+  }
+}
