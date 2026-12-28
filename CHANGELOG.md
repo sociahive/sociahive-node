@@ -4,6 +4,17 @@ All notable changes to `@sociahive/sdk` are listed here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-28
+
+### Added
+
+- `youtube.videos()`, `youtube.updateVideo(videoId, patch)`, `youtube.playlists()` and `youtube.addToPlaylist(input)` manage what is already on a connected YouTube channel, including videos that were not posted through SociaHive. `updateVideo` changes the title, description, tags, category, privacy, embedding or license, and only the fields you send. `addToPlaylist` takes a playlist id or a title; a title no playlist has creates it. Up to 30 edits and 50 playlist additions a day.
+- Post options for YouTube targets, in the target's `metadata`: `yt_playlist`, `yt_notify_subscribers`, `yt_embeddable` and `yt_license`.
+
+### Changed
+
+- A video's `cover_url` is also sent to Facebook video posts.
+
 ## [0.6.0] - 2026-12-27
 
 ### Added
