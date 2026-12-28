@@ -389,7 +389,7 @@ export type CreatePostRequest = {
     platform: string
     /** MongoDB ObjectId (24-character hex string) */
     account_id: string
-    /** Platform format, e.g. Instagram feed, carousel, reels, stories; Facebook story; X article for an X Article (rolling out). An X Article must be the post's only target, has no platform override and does not repeat; content.text is its body (up to 100000 characters) and content.media holds its images (images only). */
+    /** Platform format, e.g. Instagram feed, carousel, reels, stories; Facebook story or reel; X article for an X Article (rolling out). An X Article must be the post's only target, has no platform override and does not repeat; content.text is its body (up to 100000 characters) and content.media holds its images (images only). */
     content_type?: string
     /** Platform options as flat string keys. X Article: x_article_title (required, one line, up to 200 characters), x_article_format (markdown, the default, or content_state: content.text is then X's raw block JSON with image data { media_url }), x_article_cover_url (https URL equal to one of the post's images). */
     metadata?: Record<string, string>
@@ -1715,6 +1715,49 @@ export type YouTubePlaylist = {
   video_count?: number
 }
 
+export type YouTubeComment = {
+  comment_id: string
+  /** The comment it answers, for a reply. */
+  parent_id?: string
+  video_id?: string
+  author?: string
+  /** Written by the channel itself. Only these can be deleted. */
+  own: boolean
+  text: string
+  status: "published" | "held"
+  published_at?: string
+  like_count?: number
+  reply_count?: number
+}
+
+export type FacebookPost = {
+  post_id: string
+  text: string
+  /** Videos and Reels only. */
+  title?: string
+  url?: string
+  published_at?: string
+  media_type?: string
+  image_url?: string
+}
+
+export type FacebookComment = {
+  comment_id: string
+  /** The comment this one answers. */
+  parent_id?: string
+  /** Left out when Facebook does not share the name. */
+  author?: string
+  /** Written by your Page. */
+  own: boolean
+  text: string
+  hidden: boolean
+  can_hide: boolean
+  can_delete: boolean
+  published_at?: string
+  like_count?: number
+  reply_count?: number
+}
+
 export type BulkPostActionRequest = {
   action: "schedule" | "delete" | "update_status"
   post_ids: string[]
@@ -1883,6 +1926,47 @@ export type AddToYouTubePlaylistRequest = {
   privacy?: "public" | "unlisted" | "private"
 }
 
+export type ModerateYouTubeCommentsRequest = {
+  /** The connected YouTube account (its id from `GET /connected-accounts`). May be left out when one YouTube channel is connected. */
+  account_id?: string
+  comment_ids: string[]
+  action: "hold" | "publish" | "reject" | "delete"
+}
+
+export type SetYouTubeCaptionsRequest = {
+  /** The connected YouTube account (its id from `GET /connected-accounts`). May be left out when one YouTube channel is connected. */
+  account_id?: string
+  /** An https link to the file. */
+  captions_url: string
+  /** A language code, for example `en` or `pt-BR`. */
+  language: string
+  /** Shown next to the language. Leave out for the usual single track. */
+  name?: string
+  /** Replace the captions the video already has in this language and name. YouTube keeps no copy of the old file. */
+  replace?: boolean
+}
+
+export type UpdateFacebookPostRequest = {
+  /** The connected Facebook Page (its id from `GET /connected-accounts`). May be left out when one Page is connected. */
+  account_id?: string
+  text?: string
+  /** Videos and Reels only. */
+  title?: string
+}
+
+export type ModerateFacebookCommentsRequest = {
+  /** The connected Facebook Page (its id from `GET /connected-accounts`). May be left out when one Page is connected. */
+  account_id?: string
+  comment_ids: string[]
+  action: "hide" | "unhide" | "delete"
+}
+
+export type ReplyToFacebookCommentRequest = {
+  /** The connected Facebook Page (its id from `GET /connected-accounts`). May be left out when one Page is connected. */
+  account_id?: string
+  text: string
+}
+
 /** Every v1 operation, keyed by "METHOD /path". */
 export interface Operations {
   /** List connected social media accounts */
@@ -2014,7 +2098,7 @@ export interface Operations {
         platform: string
         /** MongoDB ObjectId (24-character hex string) */
         account_id: string
-        /** Platform format, e.g. Instagram feed, carousel, reels, stories; Facebook story; X article for an X Article (rolling out). An X Article must be the post's only target, has no platform override and does not repeat; content.text is its body (up to 100000 characters) and content.media holds its images (images only). */
+        /** Platform format, e.g. Instagram feed, carousel, reels, stories; Facebook story or reel; X article for an X Article (rolling out). An X Article must be the post's only target, has no platform override and does not repeat; content.text is its body (up to 100000 characters) and content.media holds its images (images only). */
         content_type?: string
         /** Platform options as flat string keys. X Article: x_article_title (required, one line, up to 200 characters), x_article_format (markdown, the default, or content_state: content.text is then X's raw block JSON with image data { media_url }), x_article_cover_url (https URL equal to one of the post's images). */
         metadata?: Record<string, string>
@@ -3863,6 +3947,167 @@ export interface Operations {
         playlist_url: string
         created: boolean
         already_in_playlist: boolean
+      }
+    }
+  }
+  /** List a YouTube channel's comments */
+  "GET /youtube/comments": {
+    path: never
+    query: {
+      /** The connected YouTube account (its id from `GET /connected-accounts`). May be left out when one YouTube channel is connected. */
+      account_id?: string
+      /** Only comments on this video of the channel. */
+      video_id?: string
+      status?: "published" | "held"
+      limit?: number
+      page_token?: string
+    }
+    body: never
+    response: {
+      data: {
+        account_id: string
+        comments: YouTubeComment[]
+        next_page_token?: string
+      }
+    }
+  }
+  /** Moderate YouTube comments */
+  "POST /youtube/comments/moderate": {
+    path: never
+    query: never
+    body: ModerateYouTubeCommentsRequest
+    response: {
+      data: {
+        account_id: string
+        comment_ids: string[]
+        action: "hold" | "publish" | "reject" | "delete"
+      }
+    }
+  }
+  /** Set a YouTube video's captions */
+  "POST /youtube/videos/{id}/captions": {
+    path: {
+      /** The YouTube video id. */
+      id: string
+    }
+    query: never
+    body: SetYouTubeCaptionsRequest
+    response: {
+      data: {
+        account_id: string
+        video_id: string
+        language: string
+        name: string
+        /** The video already had captions in this language and name; their file was replaced. */
+        replaced: boolean
+      }
+    }
+  }
+  /** List a Facebook Page's posts */
+  "GET /facebook/posts": {
+    path: never
+    query: {
+      /** The connected Facebook Page (its id from `GET /connected-accounts`). May be left out when one Page is connected. */
+      account_id?: string
+      limit?: number
+      page_token?: string
+    }
+    body: never
+    response: {
+      data: {
+        account_id: string
+        posts: FacebookPost[]
+        next_page_token?: string
+      }
+    }
+  }
+  /** Edit a Facebook post */
+  "PATCH /facebook/posts/{id}": {
+    path: {
+      /** The Facebook post id (`post_id` from the list, or `platform_post_id` of a SociaHive post). A video or Reel is named by its video id. */
+      id: string
+    }
+    query: never
+    body: UpdateFacebookPostRequest
+    response: {
+      data: FacebookPost & {
+        account_id: string
+      }
+    }
+  }
+  /** Delete a Facebook post */
+  "DELETE /facebook/posts/{id}": {
+    path: {
+      /** The Facebook post id (`post_id` from the list, or `platform_post_id` of a SociaHive post). A video or Reel is named by its video id. */
+      id: string
+    }
+    query: {
+      /** The connected Facebook Page (its id from `GET /connected-accounts`). May be left out when one Page is connected. */
+      account_id?: string
+    }
+    body: never
+    response: {
+      data: {
+        account_id: string
+        post_id: string
+        deleted: true
+      }
+    }
+  }
+  /** List a Facebook post's comments */
+  "GET /facebook/posts/{id}/comments": {
+    path: {
+      /** The Facebook post id (`post_id` from the list, or `platform_post_id` of a SociaHive post). A video or Reel is named by its video id. */
+      id: string
+    }
+    query: {
+      /** The connected Facebook Page (its id from `GET /connected-accounts`). May be left out when one Page is connected. */
+      account_id?: string
+      limit?: number
+      page_token?: string
+    }
+    body: never
+    response: {
+      data: {
+        account_id: string
+        post_id: string
+        comments: FacebookComment[]
+        next_page_token?: string
+      }
+    }
+  }
+  /** Moderate Facebook comments */
+  "POST /facebook/comments/moderate": {
+    path: never
+    query: never
+    body: ModerateFacebookCommentsRequest
+    response: {
+      data: {
+        account_id: string
+        action: "hide" | "unhide" | "delete"
+        /** The comments that were changed. */
+        comment_ids: string[]
+        /** Comments Facebook refused to change after the check. */
+        failed: {
+          comment_id: string
+          reason: string
+        }[]
+      }
+    }
+  }
+  /** Reply to a Facebook comment */
+  "POST /facebook/comments/{id}/reply": {
+    path: {
+      /** The `comment_id` from the list. */
+      id: string
+    }
+    query: never
+    body: ReplyToFacebookCommentRequest
+    response: {
+      data: {
+        account_id: string
+        comment_id: string
+        reply_id?: string
       }
     }
   }

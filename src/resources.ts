@@ -253,7 +253,7 @@ export function notificationsResource(t: Transport) {
   }
 }
 
-/** Videos and playlists already on a connected YouTube channel, whether or not SociaHive posted them. */
+/** Videos, playlists, comments and captions on a connected YouTube channel, whether or not SociaHive posted them. */
 export function youtubeResource(t: Transport) {
   return {
     /** The channel's videos and Shorts, newest first. Pass `next_page_token` back as `page_token` for older ones. */
@@ -267,5 +267,38 @@ export function youtubeResource(t: Transport) {
     /** Add a video to a playlist, by `playlist_id` or `playlist_title`. A title no playlist has creates it. */
     addToPlaylist: (input: Api.AddToYouTubePlaylistRequest): Promise<Api.DataOf<'POST /youtube/playlists/items'>> =>
       t.call('POST /youtube/playlists/items', { body: input }),
+    /** Comments on the channel or one video, newest first. `status: 'held'` returns the ones waiting for review. */
+    comments: (q: Api.QueryOf<'GET /youtube/comments'> = {}): Promise<Api.DataOf<'GET /youtube/comments'>> =>
+      t.call('GET /youtube/comments', { query: q }),
+    /** Hold, publish, reject or delete up to 50 comments. A rejected comment cannot be published again. */
+    moderateComments: (input: Api.BodyOf<'POST /youtube/comments/moderate'>): Promise<Api.DataOf<'POST /youtube/comments/moderate'>> =>
+      t.call('POST /youtube/comments/moderate', { body: input }),
+    /** Set a video's captions from an .srt or .vtt link. `replace: true` replaces the ones it has in that language. */
+    setCaptions: (videoId: string, input: Api.BodyOf<'POST /youtube/videos/{id}/captions'>): Promise<Api.DataOf<'POST /youtube/videos/{id}/captions'>> =>
+      t.call('POST /youtube/videos/{id}/captions', { path: { id: videoId }, body: input }),
+  }
+}
+
+/** Posts on a connected Facebook Page, whether or not SociaHive published them, and their comments. */
+export function facebookResource(t: Transport) {
+  return {
+    /** The Page's posts, newest first. Pass `next_page_token` back as `page_token` for older ones. */
+    posts: (q: Api.QueryOf<'GET /facebook/posts'> = {}): Promise<Api.DataOf<'GET /facebook/posts'>> =>
+      t.call('GET /facebook/posts', { query: q }),
+    /** Edit a published post. Facebook only allows this for posts made through SociaHive. Up to 50 edits a day. */
+    updatePost: (postId: string, patch: Api.UpdateFacebookPostRequest): Promise<Api.DataOf<'PATCH /facebook/posts/{id}'>> =>
+      t.call('PATCH /facebook/posts/{id}', { path: { id: postId }, body: patch }),
+    /** Delete a post from the Page. This cannot be undone. */
+    deletePost: (postId: string, accountId?: string): Promise<Api.DataOf<'DELETE /facebook/posts/{id}'>> =>
+      t.call('DELETE /facebook/posts/{id}', { path: { id: postId }, query: { account_id: accountId } }),
+    /** Comments and replies on a post, newest first, hidden ones included. */
+    comments: (postId: string, q: Api.QueryOf<'GET /facebook/posts/{id}/comments'> = {}): Promise<Api.DataOf<'GET /facebook/posts/{id}/comments'>> =>
+      t.call('GET /facebook/posts/{id}/comments', { path: { id: postId }, query: q }),
+    /** Hide, unhide or delete up to 25 comments. */
+    moderateComments: (input: Api.ModerateFacebookCommentsRequest): Promise<Api.DataOf<'POST /facebook/comments/moderate'>> =>
+      t.call('POST /facebook/comments/moderate', { body: input }),
+    /** Post a public reply under a comment, as the Page. */
+    replyToComment: (commentId: string, input: Api.ReplyToFacebookCommentRequest): Promise<Api.DataOf<'POST /facebook/comments/{id}/reply'>> =>
+      t.call('POST /facebook/comments/{id}/reply', { path: { id: commentId }, body: input }),
   }
 }
